@@ -81,3 +81,8 @@ export const useAppStore = create<AppState>((set) => ({
   setAboveSatellites: (aboveSatellites) => set({ aboveSatellites }),
   setWatchers: (watchers) => set({ watchers }),
 }))
+
+// Handy for checking from the browser console: __vantage.getState()
+if (typeof window !== 'undefined') {
+  ;(window as unknown as { __vantage?: typeof useAppStore }).__vantage = useAppStore
+}
