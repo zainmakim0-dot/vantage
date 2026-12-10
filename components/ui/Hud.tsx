@@ -54,6 +54,15 @@ function useNow(): number | null {
   return now
 }
 
+/** The aircraft source says in its note what it covers; the interface repeats it, never more. */
+function useAircraftSource(): { militaryOnly: boolean; credit: string } {
+  const note = useAppStore((s) => s.feed.aircraft.note) ?? ''
+  return {
+    militaryOnly: /military/i.test(note),
+    credit: /adsb\.lol/i.test(note) ? 'adsb.lol' : 'OpenSky Network',
+  }
+}
+
 function selectionForEvent(event: FeedEvent): Selection | null {
   if (event.ref === null) return null
   if (event.kind === 'quake') return { kind: 'quake', id: event.ref }
@@ -129,12 +138,13 @@ function TopBar({ now }: { now: number | null }) {
   const satellites = useAppStore((s) => s.catalog?.rows.length ?? null)
   const aircraft = useAppStore((s) => s.aircraft?.rows.length ?? null)
   const quakes = useAppStore((s) => s.quakes)
+  const { militaryOnly } = useAircraftSource()
   const quakesToday =
     now === null ? null : quakes.filter((q) => now - Date.parse(q.time) <= 24 * 3600_000).length
 
   const counts: { layer: LayerId; value: number | null; label: string }[] = [
     { layer: 'satellites', value: satellites, label: 'satellites' },
-    { layer: 'aircraft', value: aircraft, label: 'aircraft' },
+    { layer: 'aircraft', value: aircraft, label: militaryOnly ? 'military aircraft' : 'aircraft' },
     { layer: 'quakes', value: quakesToday, label: 'earthquakes in 24 h' },
   ]
 
@@ -145,8 +155,9 @@ function TopBar({ now }: { now: number | null }) {
           Vantage
         </h1>
         <p className="mt-2 text-[13px] leading-snug text-[var(--vt-ink-2)] md:text-[14px]">
-          Every active satellite, the aircraft in the air and the past day&rsquo;s earthquakes, where
-          they are right now. Unusual events are flagged as they happen.
+          Every active satellite, {militaryOnly ? 'military aircraft in flight' : 'the aircraft in the air'}{' '}
+          and the past day&rsquo;s earthquakes, where they are right now. Unusual events are flagged
+          as they happen. Drag to turn, scroll to zoom, click anything.
         </p>
       </div>
       <dl className="flex gap-5 md:gap-8">
@@ -215,6 +226,7 @@ function LayersPanel({ className }: { className: string }) {
   const aboveSatellites = useAppStore((s) => s.aboveSatellites)
   const aboveAircraft = useAppStore((s) => s.aboveAircraft)
   const [locating, setLocating] = useState<Locating>('idle')
+  const { militaryOnly } = useAircraftSource()
 
   function locate() {
     if (typeof navigator === 'undefined' || !('geolocation' in navigator)) {
@@ -257,7 +269,9 @@ function LayersPanel({ className }: { className: string }) {
                 <LayerMark layer={layer.id} on={on} />
                 <span className={`min-w-0 flex-1 ${on ? '' : 'opacity-45'}`}>
                   <span className="block text-[15px] leading-tight">{layer.name}</span>
-                  <span className="block text-[12px] text-[var(--vt-ink-3)]">{layer.how}</span>
+                  <span className="block text-[12px] text-[var(--vt-ink-3)]">
+                    {layer.id === 'aircraft' && militaryOnly ? `Military only. ${layer.how}` : layer.how}
+                  </span>
                 </span>
                 <span className="text-[12px] text-[var(--vt-ink-2)]">{on ? 'Shown' : 'Hidden'}</span>
               </button>
@@ -430,6 +444,12 @@ const SELECTION_NAMES: Record<Selection['kind'], { name: string; layer: LayerId 
   quake: { name: 'Earthquake', layer: 'quakes' },
 }
 
+function selectionName(selection: Selection): string {
+  if (selection.kind === 'satellite') return `Catalogue number ${selection.noradId}`
+  if (selection.kind === 'aircraft') return selection.icao24.toUpperCase()
+  return 'Earthquake'
+}
+
 function DetailCard({ className }: { className: string }) {
   const selection = useAppStore((s) => s.selection)
   const detail = useAppStore((s) => s.detail)
@@ -460,8 +480,9 @@ function DetailCard({ className }: { className: string }) {
             {what.name}
           </p>
           <h2 className="text-[19px] leading-tight font-normal break-words">
-            {detail ? detail.title : 'Reading its latest position…'}
+            {detail ? detail.title : selectionName(selection)}
           </h2>
+          {!detail && <p className="mt-1 text-[13px] text-[var(--vt-ink-2)]">Reading its details…</p>}
           {detail?.subtitle && (
             <p className="mt-[2px] text-[13px] text-[var(--vt-ink-2)]">{detail.subtitle}</p>
           )}
@@ -515,9 +536,9 @@ function layerStatus(status: FeedStatus, now: number | null) {
   const updated = status.updatedAt === null ? null : Date.parse(status.updatedAt)
   if (updated === null || Number.isNaN(updated)) {
     // Nothing received yet. Only call it a failure if the server said so.
-    return { stale: status.note !== null, fill: 0, text: status.note ?? 'waiting for data' }
+    return { stale: status.note !== null, fill: 0, text: status.note ?? 'waiting for data', more: '' }
   }
-  if (now === null) return { stale: false, fill: 0, text: '' }
+  if (now === null) return { stale: false, fill: 0, text: '', more: '' }
   const age = Math.max(0, now - updated)
   const tooOld = age > STALE_AFTER_MS[status.layer]
   const stale = tooOld || !status.ok
@@ -529,13 +550,17 @@ function layerStatus(status: FeedStatus, now: number | null) {
     const reason = !status.ok && status.note ? status.note : 'no fresh update is arriving'
     text += ` · stale: ${reason}`
     if (status.layer === 'aircraft') text += ' · marks are held still'
+    if (status.layer === 'satellites') text += ' · positions drift as orbit data ages'
   }
-  return { stale, fill: Math.min(1, age / STALE_AFTER_MS[status.layer]), text }
+  // The source's own description of what it carries; shown where there is room for it.
+  const more = !stale && status.note ? status.note : ''
+  return { stale, fill: Math.min(1, age / STALE_AFTER_MS[status.layer]), text, more }
 }
 
 function StatusStrip({ now }: { now: number | null }) {
   const feed = useAppStore((s) => s.feed)
   const watchers = useAppStore((s) => s.watchers)
+  const { credit } = useAircraftSource()
 
   return (
     <footer
@@ -546,7 +571,11 @@ function StatusStrip({ now }: { now: number | null }) {
         const status = layerStatus(feed[layer.id], now)
         const color = status.stale ? LAYER_COLORS.alert : LAYER_COLORS[layer.id]
         return (
-          <span key={layer.id} className="flex items-center gap-2" title={status.text}>
+          <span
+            key={layer.id}
+            className="flex w-full items-baseline gap-2 sm:w-auto sm:items-center"
+            title={status.more || status.text}
+          >
             {/* The line fills as the data ages towards the point where it counts as stale. */}
             <span className="relative hidden h-px w-9 bg-[rgba(233,238,244,0.2)] sm:block" aria-hidden>
               <span
@@ -557,6 +586,7 @@ function StatusStrip({ now }: { now: number | null }) {
             <span style={{ color }}>{layer.name}</span>
             <span className={status.stale ? 'text-[var(--vt-ink)]' : 'text-[var(--vt-ink-2)]'}>
               {status.text}
+              {status.more && <span className="hidden text-[var(--vt-ink-3)] 2xl:inline"> · {status.more}</span>}
             </span>
           </span>
         )
@@ -564,7 +594,7 @@ function StatusStrip({ now }: { now: number | null }) {
       <span className="flex items-center gap-x-5 gap-y-1 text-[var(--vt-ink-2)] md:ml-auto">
         {watchers > 0 && <span>{number.format(watchers)} watching now</span>}
         <span className="hidden text-[var(--vt-ink-3)] lg:inline">
-          Data: OpenSky Network, CelesTrak, USGS
+          Data: {credit}, CelesTrak, USGS
         </span>
         <Link href="/about" className="text-[var(--vt-ink)] underline underline-offset-2">
           How it works
