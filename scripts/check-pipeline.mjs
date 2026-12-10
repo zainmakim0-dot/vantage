@@ -14,6 +14,7 @@ const visitor = createSupabase({ auth: { persistSession: false, autoRefreshToken
 const functionsUrl = `${process.env.SUPABASE_URL}/functions/v1`
 const secret = process.env.INGEST_SECRET
 const testId = `test-${randomBytes(4).toString('hex')}`
+const testId2 = `${testId}-b`
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms))
 let failures = 0
 
@@ -110,31 +111,46 @@ try {
 
   // ------------------------------------------------------------------ event detection, fake input
   await check('fake emergency + rapid descent produce exactly one event each, even when run twice', async () => {
-    const takenAt = new Date().toISOString()
-    const earlier = new Date(Date.now() - 120_000).toISOString()
+    // Three snapshots a minute apart, kept inside one 6-hour dedupe window.
+    let base = Date.now()
+    if (base % 21_600_000 < 180_000) base += 180_000
+    const at = (secondsAgo) => new Date(base - secondsAgo * 1000).toISOString()
     // [icao24, callsign, lon, lat, altM, velocityMs, trackDeg, verticalRateMs, squawk]
-    const calm = [[testId, 'TEST231', 9.9, 50.0, 10200, 230, 90, 0, '1000']]
-    const trouble = [[testId, 'TEST231', 10.2, 50.0, 9000, 220, 90, -45, '7700']]
+    // testId: cruising, then an emergency code and a real descent (two sinking readings, 2,000 m lost).
+    // testId2: an impossible reading (164 m/s), which must never raise an event; filler callsign.
+    const calm = [[testId, 'TEST231', 9.9, 50.0, 10200, 230, 90, 0, '1000'], [testId2, '@@@@@@@@', 5, 45, 10300, 230, 90, 0, null]]
+    const sinking1 = [[testId, 'TEST231', 10.1, 50.0, 9000, 220, 90, -45, '7700'], [testId2, '@@@@@@@@', 5.1, 45, 7285, 230, 90, -164, null]]
+    const sinking2 = [[testId, 'TEST231', 10.3, 50.0, 7000, 220, 90, -45, '7700'], [testId2, '@@@@@@@@', 5.2, 45, 4000, 230, 90, -164, null]]
 
-    const first = await admin.rpc('ingest_aircraft', { p: { taken_at: earlier, aircraft: calm, test: true } })
+    const first = await admin.rpc('ingest_aircraft', { p: { taken_at: at(120), aircraft: calm, test: true } })
     assert.ifError(first.error)
     assert.equal(first.data.emergency_events + first.data.descent_events, 0, 'a normal aircraft produced an event')
 
-    const second = await admin.rpc('ingest_aircraft', { p: { taken_at: takenAt, aircraft: trouble, test: true } })
+    const second = await admin.rpc('ingest_aircraft', { p: { taken_at: at(60), aircraft: sinking1, test: true } })
     assert.ifError(second.error)
-    assert.equal(second.data.emergency_events, 1)
-    assert.equal(second.data.descent_events, 1)
+    assert.equal(second.data.emergency_events, 1, 'the emergency code did not raise exactly one event')
+    assert.equal(second.data.descent_events, 0, 'a single sinking reading raised a descent event')
 
-    const third = await admin.rpc('ingest_aircraft', { p: { taken_at: takenAt, aircraft: trouble, test: true } })
+    const third = await admin.rpc('ingest_aircraft', { p: { taken_at: at(0), aircraft: sinking2, test: true } })
     assert.ifError(third.error)
-    assert.equal(third.data.emergency_events, 0, 'the second run added a duplicate emergency event')
-    assert.equal(third.data.descent_events, 0, 'the second run added a duplicate descent event')
+    assert.equal(third.data.emergency_events, 0, 'the emergency event was duplicated')
+    assert.equal(third.data.descent_events, 1, 'two sinking readings with 2,000 m lost did not raise exactly one descent event')
+
+    const fourth = await admin.rpc('ingest_aircraft', { p: { taken_at: at(0), aircraft: sinking2, test: true } })
+    assert.ifError(fourth.error)
+    assert.equal(fourth.data.emergency_events, 0, 'the second run added a duplicate emergency event')
+    assert.equal(fourth.data.descent_events, 0, 'the second run added a duplicate descent event')
 
     const { data: events, error } = await admin.from('events').select('kind, title, detail').eq('ref', testId)
     assert.ifError(error)
     assert.equal(events.filter((e) => e.kind === 'aircraft_emergency').length, 1)
     assert.equal(events.filter((e) => e.kind === 'rapid_descent').length, 1)
     assert.equal(events.find((e) => e.kind === 'aircraft_emergency').title, 'Emergency 7700: TEST231')
+
+    const impossible = await admin.from('events').select('id').eq('ref', testId2)
+    assert.equal(impossible.data?.length ?? 0, 0, 'an impossible 164 m/s reading raised an event')
+    const filler = await admin.from('aircraft_positions').select('callsign').eq('icao24', testId2).limit(1)
+    assert.equal(filler.data?.[0]?.callsign ?? null, null, 'a filler callsign was stored as a name')
 
     const seen = await visitor.from('events').select('id').eq('ref', testId)
     assert.equal(seen.data?.length ?? 0, 0, 'visitors can see the test events')
@@ -144,8 +160,10 @@ try {
   await check('aircraft_trail returns rows oldest first (visitor)', async () => {
     const fake = await visitor.rpc('aircraft_trail', { p_icao24: testId })
     assert.ifError(fake.error)
-    assert.equal(fake.data.length, 2, `expected the 2 fake positions, got ${fake.data.length}`)
-    assert.ok(new Date(fake.data[0].taken_at) < new Date(fake.data[1].taken_at), 'fake trail is not oldest first')
+    assert.equal(fake.data.length, 3, `expected the 3 fake positions, got ${fake.data.length}`)
+    assert.ok(
+      new Date(fake.data[0].taken_at) < new Date(fake.data[1].taken_at) && new Date(fake.data[1].taken_at) < new Date(fake.data[2].taken_at),
+      'fake trail is not oldest first')
 
     const { data: recent, error } = await admin
       .from('aircraft_positions').select('icao24').not('icao24', 'like', 'test-%')
@@ -244,8 +262,8 @@ try {
     assert.ok(claims.error || claims.data.length === 0, 'visitor can read ingest_claims')
   })
 } finally {
-  const a = await admin.from('events').delete().eq('ref', testId)
-  const b = await admin.from('aircraft_positions').delete().eq('icao24', testId)
+  const a = await admin.from('events').delete().in('ref', [testId, testId2])
+  const b = await admin.from('aircraft_positions').delete().in('icao24', [testId, testId2])
   if (a.error || b.error) console.error('Could not delete the test rows:', a.error?.message ?? b.error?.message)
   else console.log('cleaned up the test rows')
 }
