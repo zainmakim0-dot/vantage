@@ -104,8 +104,8 @@ try {
     assert.equal(after.item_count, snap.aircraft_count)
     assert.ok(await count(admin.from('aircraft_snapshots').select('id', { count: 'exact', head: true })) <= 3, 'more than 3 snapshots kept')
     return military
-      ? `${snap.aircraft_count} aircraft; source is the adsb.lol MILITARY fallback, so the "more than 3,000" worldwide check does not apply`
-      : `${snap.aircraft_count} aircraft worldwide`
+      ? `${snap.aircraft_count} aircraft; source is the adsb.lol MILITARY fallback, so the "more than 3,000" check does not apply`
+      : `${snap.aircraft_count} aircraft; source: ${after.note}`
   })
 
   // ------------------------------------------------------------------ event detection, fake input
