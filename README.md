@@ -1,29 +1,227 @@
-# supabase-hack
+# Vantage
 
-Supabase backend starter. Cloud project **hackathon** (`tnehmvpwambdjhxnvpkx`, ca-central-1).
-Dashboard: https://supabase.com/dashboard/project/tnehmvpwambdjhxnvpkx
+Vantage is one 3D globe showing real things around the Earth right now: every active satellite
+at its true height, aircraft in flight, and the past day's earthquakes. It watches that data
+itself and lists unusual events as they happen: aircraft emergencies, rapid descents, satellites
+passing close to each other, and significant earthquakes.
 
-There is no local database (no Docker on this Mac); everything talks to the cloud project.
+**Live: LIVE_URL** (no sign-in; open it and drag the globe)
 
-## Everyday commands
+![Vantage: the globe with satellites, aircraft, earthquakes and the live events feed](docs/screenshot.png)
 
-| Command | What it does |
+Supabase is the whole backend: it collects the data on a schedule, stores it, detects events
+and pushes them to every open browser. Nothing on screen is simulated or padded. Each layer
+shows how old its data is, and when a feed stops, the layer says so instead of faking movement.
+
+## What you can do
+
+- Turn each layer on and off.
+- Click a satellite, an aircraft or an earthquake to see what it is. A satellite shows its
+  orbit as a line; an aircraft shows its trail over the past hour.
+- Click an event in the feed to fly to it.
+- Press "Show what is above me" to list the satellites overhead and the aircraft within 100 km.
+  Your location stays in the browser tab.
+- Read [how it works](LIVE_URL/about) in plain words.
+
+## How it works
+
+```mermaid
+flowchart LR
+  subgraph feeds["Public feeds"]
+    AC["Aircraft feed<br/>OpenSky Network or adsb.lol"]
+    US["USGS<br/>past-day earthquakes"]
+    CT["CelesTrak<br/>active satellites"]
+  end
+
+  subgraph supa["Supabase"]
+    CRON["pg_cron + pg_net<br/>schedules, secret from Vault"]
+    FA["Edge Function<br/>ingest-aircraft"]
+    FQ["Edge Function<br/>ingest-quakes"]
+    DB[("Postgres<br/>snapshots, positions, quakes,<br/>satellite catalogue, events, feed status")]
+    RT["Realtime<br/>changes + presence"]
+  end
+
+  SEED["Laptop<br/>npm run seed:satellites"]
+
+  subgraph browser["Each browser"]
+    APP["Next.js page<br/>three.js globe"]
+    WK["Web Worker<br/>satellite positions (SGP4)<br/>close-pass search"]
+  end
+
+  CRON -- "every 30 s" --> FA
+  CRON -- "every minute" --> FQ
+  AC --> FA
+  US --> FQ
+  CT --> SEED
+  FA -- "ingest_aircraft()" --> DB
+  FQ -- "ingest_quakes()" --> DB
+  SEED -- "store_satellites()" --> DB
+  DB -- "read-only queries" --> APP
+  DB --> RT
+  RT -- "new events, fresh-data notices, watcher count" --> APP
+  APP <--> WK
+```
+
+The split is deliberate. The server does only what a browser cannot: call feeds that block
+browsers, respect each provider's limits once for everybody, and keep collecting when nobody
+is watching. The heavy maths runs in each browser, so it costs the server nothing:
+
+- **Satellites.** The database holds one row with the orbital elements of every active
+  satellite. A Web Worker runs the standard orbit model (SGP4, through `satellite.js`) once a
+  second to turn them into positions.
+- **Aircraft.** The browser fetches the newest snapshot and, between snapshots, moves each
+  aircraft along its reported heading at its reported speed and climb rate. After five minutes
+  without a new snapshot the marks are held still and the layer is marked stale.
+- **Earthquakes.** Read from the database and drawn as rings sized by magnitude.
+
+Browsers do not receive the large snapshots through the live channel. They watch the small
+`feed_status` table, and when it says a layer has new data they fetch that layer.
+
+## What each Supabase feature does
+
+| Supabase feature | What it does here |
 | --- | --- |
-| `npm run db:new <name>` | Start a new database change in `supabase/migrations/` |
-| `npm run db:push` | Apply new changes to the cloud database |
-| `npm run db:types` | Regenerate `lib/database.types.ts` after a change |
-| `npm test` | Sign up, write, read and clean up against the live project |
+| **Postgres tables** | `aircraft_snapshots` (the newest three collections, one compact JSON array each), `aircraft_positions` (one row per aircraft per snapshot, kept for an hour, for trails), `satellite_catalog` (one row of orbital elements), `quakes` (kept for two days), `events` (one row per detected event, with a unique key so nothing is listed twice), `feed_status` (per layer: when its data was collected, how many items, whether the last attempt worked) |
+| **Database functions** | `ingest_aircraft`, `ingest_quakes` and `store_satellites` each store a delivery, detect events and delete old rows in one transaction. `claim_ingest` and `defer_ingest` make sure a provider is never called more often than it allows, even when ticks overlap or a call fails. `aircraft_trail` is the one function visitors may call: one aircraft's past hour, oldest first |
+| **Row-level security** | On for every table. Visitors (the public key) can read the six data tables and write to none. The write functions can be run only by the server key. Rows created by the pipeline check are hidden from visitors by the `events` read policy, so a test can never put a fake emergency in someone's feed |
+| **Edge Functions** | `ingest-aircraft` and `ingest-quakes` fetch a feed, tidy it and hand it to the database. `ingest-satellites` exists but is not scheduled (see [limits](#limits)). Each one refuses callers that do not send a shared secret |
+| **pg_cron + pg_net** | The database starts the functions itself: `ingest-aircraft` every 30 seconds (the function decides whether enough time has passed to fetch), `ingest-quakes` every minute, and an hourly job that trims the schedule's own log |
+| **Vault** | Holds the shared secret the schedule sends to the functions. This repository is public, so the secret is in no file here; `scripts/set-cron-secret.mjs` puts it in Vault once |
+| **Realtime: database changes** | New rows in `events` and any change to `feed_status` are pushed to every open page. A 30-second poll of those two small tables is the safety net if the live connection drops |
+| **Realtime: presence** | Every open page joins one channel; the number of members is the "watching now" count |
+| **Generated types** | `npm run db:types` writes `lib/database.types.ts` from the live schema |
 
-## What's here
+The schema is in [`supabase/migrations/`](supabase/migrations), the functions in
+[`supabase/functions/`](supabase/functions).
 
-- `.env.local` holds the URL and keys. It is ignored by git. `SUPABASE_SECRET_KEY` is server only.
-- `lib/supabase.js` is the normal client (browser or signed-in user; row-level security applies).
-- `lib/supabase-admin.js` is the server-only client that bypasses row-level security.
-- `supabase/migrations/` has the starter tables: `profiles` (made automatically per user) and
-  `items` (each user sees only their own rows). Copy the `items` pattern for real tables:
-  enable row-level security, add a policy, and `grant` access to `authenticated`.
+## How events are detected
 
-## Settings changed from Supabase defaults
+| Event | Rule | Where it is checked | Listed |
+| --- | --- | --- | --- |
+| Aircraft emergency | Transponder code 7500 (unlawful interference), 7600 (radio failure) or 7700 (general emergency) | Database, on every aircraft snapshot | Once per aircraft per day (UTC) |
+| Rapid descent | Higher than 3,000 m and sinking faster than 30 m/s | Database, on every aircraft snapshot | Once per aircraft per hour |
+| Significant earthquake | Magnitude 4.5 or more | Database, on every earthquake update | Once per earthquake |
+| Satellite close pass | Two satellites within 10 km of each other right now. Pairs from the same launch are ignored, and so are pairs moving at under 0.1 km/s relative to each other (docked, in formation, or sharing a slot) | Each browser, every 2 seconds, using a 10 km grid so it never compares every pair | Once per pair per hour; at most one new pass, the closest, every 20 seconds |
 
-- Email confirmation is off, so sign-ups work instantly. Turn it back on before real users:
-  Dashboard → Authentication → Sign In / Providers → Email → Confirm email.
+Aircraft and earthquake events are written to `events` and pushed to every browser. Close
+passes are worked out in each browser from the same orbital data, so every visitor sees the
+same ones; they are not stored, because browsers have no write access.
+
+## Data sources, their limits, and how the app stays inside them
+
+| Source | Used for | The provider's limit | What the app does |
+| --- | --- | --- | --- |
+| [OpenSky Network](https://opensky-network.org) `/api/states/all` | Every aircraft worldwide in one call | Browsers are blocked. Without an account, about one worldwide call per 15 minutes; with a free account, 4,000 credits a day at 4 per call | One call per 85 seconds with an account, per 15 minutes without. A "slow down" answer is obeyed for as long as OpenSky asks (2 minutes to 1 hour) |
+| [adsb.lol](https://www.adsb.lol) `/v2/mil` | Military aircraft worldwide (a few hundred) | 500 calls a day without a key | One call per 175 seconds (494 a day). A "slow down" answer pauses collection for 15 minutes |
+| [CelesTrak](https://celestrak.org) `gp.php?GROUP=active&FORMAT=json` | Orbital elements for every active satellite | One download per data update (every 2 hours). Repeats are refused, and repeated refusals get the address blocked | Downloaded by hand, at most once per 2 hours, never in a loop or a test. A copy is committed as `supabase/seed/satellites.json` and used as the test fixture |
+| [USGS](https://earthquake.usgs.gov/earthquakes/feed/v1.0/geojson.php) `all_day.geojson` | Every earthquake in the past day | Updated once a minute; no stated limit | One call per minute |
+
+Every fetch is recorded in the database *before* it is made, so overlapping ticks and failed
+calls also wait out the full gap. Aircraft positions more than 60 seconds old at collection
+time are dropped, because they are too old to move forward honestly.
+
+**Which aircraft source is running.** The app was built for OpenSky. OpenSky does not answer
+requests from Supabase's servers (checked 2026-12-10: connections hang), so the function has a
+second source, chosen by one setting. The status strip under the globe always names the source
+in use, and the layer is labelled "military aircraft" when that is what it shows.
+
+## Accuracy check
+
+The app's position for the International Space Station was compared with an independent live
+source at the same moment. The difference was **ISS_DELTA_KM km**.
+
+Satellite positions are a model's output, not a measurement. With fresh orbital elements the
+model is typically within a few kilometres; the error grows as the elements age, and the
+status strip shows their age.
+
+## Run it locally
+
+You need Node 20 or newer and a Supabase project. There is no local database: everything
+talks to the cloud project.
+
+```bash
+npm install
+cp .env.example .env.local    # then fill it in from your Supabase project's API settings
+```
+
+Add one more line to `.env.local`: `INGEST_SECRET=` followed by any random string of 24
+characters or more.
+
+To see the globe against a project that already has data, that is enough:
+
+```bash
+npm run dev                   # http://localhost:3000
+```
+
+To build the backend in your own project:
+
+```bash
+npm run db:push               # create the tables, functions, policies and schedules
+npx supabase functions deploy # deploy the three ingest functions
+npx supabase secrets set INGEST_SECRET=<same value as .env.local> SB_SECRET_KEY=<your secret key> AIRCRAFT_SOURCE=adsblol-mil
+node --env-file=.env.local scripts/set-cron-secret.mjs   # put the shared secret in Vault; schedules start working
+npm run seed:satellites       # load the committed satellite catalogue
+npm run check:pipeline        # check the whole pipeline against the live project
+```
+
+Before `db:push`, change the project address in `private.call_ingest` in
+`supabase/migrations/20261210020000_schedules.sql` to your own; it is written out in full
+there. For the full OpenSky feed, set `AIRCRAFT_SOURCE=opensky` with `OPENSKY_CLIENT_ID` and
+`OPENSKY_CLIENT_SECRET`, on a host OpenSky will answer.
+
+`npm run seed:satellites -- --fetch` downloads a fresh catalogue from CelesTrak first. Run it
+at most once every two hours.
+
+`npm run check:pipeline` checks that the functions refuse callers without the secret, that a
+new aircraft snapshot arrives and `feed_status` follows it, that a fake emergency and a fake
+rapid descent each produce exactly one event even when sent twice, that `aircraft_trail`
+returns rows oldest first, that earthquakes ingest without duplicate events, that the
+satellite catalogue is stored, and that a visitor can read every table and write to none.
+
+### Where things are
+
+| Path | What is there |
+| --- | --- |
+| `supabase/migrations/` | Tables, policies, database functions, schedules |
+| `supabase/functions/` | The three ingest Edge Functions |
+| `app/`, `components/` | The page, the globe and the interface |
+| `workers/` | The satellite worker: positions, orbit lines, close passes |
+| `lib/` | Shared data shapes, the app store, the live-data loader, the aircraft and earthquake layers |
+| `scripts/` | Seeding, the Vault secret, and the pipeline check |
+| `docs/superpowers/specs/` | The design this was built from |
+
+## Limits
+
+Built in a 90-minute hackathon window. What it does not do, or does only roughly:
+
+- **Aircraft coverage depends on the source.** On adsb.lol the layer is military aircraft
+  only, a few hundred, up to three minutes old. The full worldwide feed needs a host OpenSky
+  will answer.
+- **Aircraft move in straight lines between snapshots.** A turn made since the last snapshot
+  is not visible until the next one arrives.
+- **No routes or destinations.** The feeds do not carry them. An aircraft's card shows its
+  heading and its trail over the past hour, nothing about where it is going.
+- **The satellite catalogue is refreshed by hand.** CelesTrak answers 403 to Supabase's
+  servers, so `ingest-satellites` is not scheduled and someone has to run
+  `npm run seed:satellites -- --fetch` from a laptop. Orbital elements stay usable for several
+  days; the status strip marks the layer stale after 12 hours so the age is never hidden.
+- **Close passes are estimates, not collision warnings.** The distance inherits the error of
+  both satellites' modelled positions. They are also not stored: someone who opens the page
+  later does not see passes from before they arrived.
+- **Events are as reported.** A transponder code set by mistake is listed like a real one, and
+  one bad climb-rate reading can list a rapid descent. Nothing waits for a second snapshot to
+  confirm.
+- **Designed for a laptop.** On a phone the panels collapse and everything works, but the
+  layout is not tuned for it.
+- **The automated check covers the data pipeline, not the interface.** The globe and panels
+  were checked by hand.
+
+## Credits
+
+- Aircraft data: [The OpenSky Network](https://opensky-network.org) and
+  [adsb.lol](https://www.adsb.lol) (Open Database License).
+- Satellite orbital elements: [CelesTrak](https://celestrak.org), maintained by Dr T.S. Kelso.
+- Earthquakes: [USGS Earthquake Hazards Program](https://earthquake.usgs.gov/earthquakes/feed/v1.0/geojson.php),
+  public domain.
+- Built with [Supabase](https://supabase.com), [Next.js](https://nextjs.org),
+  [three.js](https://threejs.org) and [satellite.js](https://github.com/shashwatak/satellite-js).

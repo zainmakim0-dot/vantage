@@ -328,7 +328,7 @@ function LayersPanel({ className }: { className: string }) {
               </button>
             </div>
             <AboveList
-              title="Satellites above the horizon"
+              title="Satellites 10° or more above the horizon"
               items={aboveSatellites}
               onPick={(item) => select(item.selection)}
             />
