@@ -78,6 +78,14 @@ is watching. The heavy maths runs in each browser, so it costs the server nothin
 Browsers do not receive the large snapshots through the live channel. They watch the small
 `feed_status` table, and when it says a layer has new data they fetch that layer.
 
+Each layer has one icon, defined once in `lib/icons.tsx` and reused as inline SVG in the
+legend, the detail card and the events feed, and as the outline of the markers on the globe.
+Satellites far from the camera stay soft dots and switch to the icon once a point is about 5
+pixels wide; earthquake rings take their proportions from the icon but keep a constant line
+width on screen. The page loads no images, icons or fonts from any other origin: the Earth
+images and the typeface are served with the app, and the only traffic to another address is
+Supabase data and live push.
+
 ## What each Supabase feature does
 
 | Supabase feature | What it does here |
@@ -214,7 +222,7 @@ on the adsb.fi source and the current rapid-descent rule, with 5,593 aircraft in
 | `app/`, `components/` | The page, the globe and the interface |
 | `app/api/ingest-aircraft/` | An OpenSky fetch built for Vercel. OpenSky refuses Vercel's servers too, so it is not in use |
 | `workers/` | The satellite worker: positions, orbit lines, close passes |
-| `lib/` | Shared data shapes, the app store, the live-data loader, the aircraft and earthquake layers |
+| `lib/` | Shared data shapes, the app store, the live-data loader, the layer icons, the aircraft and earthquake layers |
 | `scripts/` | Seeding, the Vault secret, and the pipeline check |
 | `docs/superpowers/specs/` | The design this was built from |
 
