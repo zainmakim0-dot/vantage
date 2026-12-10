@@ -1,9 +1,13 @@
-import { Jost } from 'next/font/google'
+import { Archivo } from 'next/font/google'
 
-// One family for the whole interface: a light geometric face in the line of the lettering
-// used on mid-century star charts and flight instruments.
-export const jost = Jost({
+// One family for the whole interface, used across its width axis the way an instrument panel
+// uses one alphabet at several widths: tall narrow figures for readings, a wide cut for the
+// name, the normal width for sentences.
+export const face = Archivo({
   subsets: ['latin'],
-  weight: ['300', '400', '500'],
+  axes: ['wdth'],
   display: 'swap',
 })
+
+/** Older name, still imported by the about page. */
+export const jost = face

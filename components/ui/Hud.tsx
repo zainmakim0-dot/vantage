@@ -1,20 +1,16 @@
 'use client'
 
-// Everything drawn over the globe: top bar, layers, live events, detail card, status strip.
-// The overlay never takes pointer input itself, so the globe stays draggable between panels.
+// Everything drawn over the globe. It is laid out as a chart legend in the margins rather than
+// as boxes: the name and one line per layer on the left (count, freshness, click to hide),
+// what the app has spotted on the right, the selected object's card beside the legend.
+// The overlay never takes pointer input itself, so the globe stays draggable between the words.
 import Link from 'next/link'
 import { useEffect, useRef, useState } from 'react'
 import { useAppStore } from '@/lib/store'
 import { LAYER_COLORS } from '@/lib/theme'
-import type { AboveItem, EventKind, FeedEvent, FeedStatus, LayerId, Selection } from '@/lib/types'
-import { jost } from './font'
+import type { AboveItem, EventKind, FeedEvent, FeedStatus, LayerId, Quake, Selection } from '@/lib/types'
+import { face } from './font'
 import './hud.css'
-
-const LAYERS: { id: LayerId; name: string; how: string }[] = [
-  { id: 'satellites', name: 'Satellites', how: 'Points at their true height' },
-  { id: 'aircraft', name: 'Aircraft', how: 'Marks pointing along their heading' },
-  { id: 'quakes', name: 'Earthquakes', how: 'Rings sized by magnitude, past day' },
-]
 
 /** Older than this, a layer is called stale. */
 const STALE_AFTER_MS: Record<LayerId, number> = {
@@ -24,11 +20,16 @@ const STALE_AFTER_MS: Record<LayerId, number> = {
 }
 
 const KINDS: Record<EventKind, { label: string; color: string; alert: boolean }> = {
-  aircraft_emergency: { label: 'Emergency', color: LAYER_COLORS.alert, alert: true },
+  aircraft_emergency: { label: 'Aircraft emergency', color: LAYER_COLORS.alert, alert: true },
   rapid_descent: { label: 'Rapid descent', color: LAYER_COLORS.alert, alert: true },
   quake: { label: 'Earthquake', color: LAYER_COLORS.quakes, alert: false },
-  close_pass: { label: 'Close pass', color: LAYER_COLORS.satellites, alert: false },
+  close_pass: { label: 'Satellites passing close', color: LAYER_COLORS.satellites, alert: false },
 }
+
+/** The opening holds at least this long so the first numbers can be read arriving. */
+const OPENING_MIN_MS = 2600
+/** ...and never longer than this, whatever the network does. */
+const OPENING_MAX_MS = 9000
 
 const number = new Intl.NumberFormat('en-US')
 
@@ -54,6 +55,42 @@ function useNow(): number | null {
   return now
 }
 
+/**
+ * A real count, shown rolling to its new value when it changes. Nothing is shown until the
+ * first real value exists; the roll only ever runs between values the store actually held.
+ */
+function useRolling(value: number | null): number | null {
+  const [shown, setShown] = useState<number | null>(value)
+  const last = useRef(0)
+  useEffect(() => {
+    if (value === null) {
+      setShown(null)
+      return
+    }
+    const from = last.current
+    const still = window.matchMedia('(prefers-reduced-motion: reduce)').matches
+    if (still || from === value || document.hidden) {
+      last.current = value
+      setShown(value)
+      return
+    }
+    const began = performance.now()
+    const length = from === 0 ? 1500 : 700
+    let frame = 0
+    const step = (t: number) => {
+      const k = Math.min(1, Math.max(0, (t - began) / length))
+      const eased = 1 - Math.pow(1 - k, 4)
+      const v = Math.round(from + (value - from) * eased)
+      last.current = v
+      setShown(v)
+      if (k < 1) frame = requestAnimationFrame(step)
+    }
+    frame = requestAnimationFrame(step)
+    return () => cancelAnimationFrame(frame)
+  }, [value])
+  return shown
+}
+
 /** The aircraft source says in its note what it covers; the interface repeats it, never more. */
 function useAircraftSource(): { militaryOnly: boolean; credit: string } {
   const note = useAppStore((s) => s.feed.aircraft.note) ?? ''
@@ -74,151 +111,195 @@ function selectionForEvent(event: FeedEvent): Selection | null {
 }
 
 // --------------------------------------------------------------------------------------------
-// Small marks. Each layer and each event kind has its own shape, so colour is never the only cue.
+// Marks. Each layer and each event kind has its own shape, so colour is never the only cue.
 // --------------------------------------------------------------------------------------------
 
-function LayerMark({ layer, on }: { layer: LayerId; on: boolean }) {
+function LayerMark({ layer, on = true }: { layer: LayerId; on?: boolean }) {
   const color = LAYER_COLORS[layer]
-  const common = { width: 14, height: 14, viewBox: '0 0 14 14', 'aria-hidden': true } as const
+  const common = { width: 16, height: 16, viewBox: '0 0 16 16', 'aria-hidden': true, className: 'vt-layer-mark' } as const
   if (layer === 'satellites')
     return (
       <svg {...common}>
-        <circle cx="7" cy="7" r="3" fill={on ? color : 'none'} stroke={color} strokeWidth="1" />
+        <circle cx="8" cy="8" r="3.2" fill={on ? color : 'none'} stroke={color} strokeWidth="1.2" />
       </svg>
     )
   if (layer === 'aircraft')
     return (
       <svg {...common}>
-        <path d="M7 1.5 11 12 7 9.6 3 12Z" fill={on ? color : 'none'} stroke={color} strokeWidth="1" strokeLinejoin="round" />
+        <path d="M8 1.5 12.6 14 8 11.2 3.4 14Z" fill={on ? color : 'none'} stroke={color} strokeWidth="1.2" strokeLinejoin="round" />
       </svg>
     )
   return (
     <svg {...common}>
-      <circle cx="7" cy="7" r="5.5" fill="none" stroke={color} strokeWidth="1" opacity={on ? 1 : 0.6} />
-      <circle cx="7" cy="7" r="2" fill={on ? color : 'none'} stroke={color} strokeWidth="1" />
+      <circle cx="8" cy="8" r="6.4" fill="none" stroke={color} strokeWidth="1.2" opacity={on ? 1 : 0.6} />
+      <circle cx="8" cy="8" r="2.2" fill={on ? color : 'none'} stroke={color} strokeWidth="1.2" />
     </svg>
   )
 }
 
 function KindMark({ kind }: { kind: EventKind }) {
-  const color = KINDS[kind].color
-  const common = { width: 16, height: 16, viewBox: '0 0 16 16', 'aria-hidden': true } as const
+  const common = { width: 22, height: 22, viewBox: '0 0 16 16', 'aria-hidden': true } as const
   if (kind === 'aircraft_emergency')
     return (
       <svg {...common}>
-        <path d="M8 2 14.5 13.5h-13Z" fill={color} />
+        <path d="M8 1.6 14.8 13.8H1.2Z" fill="currentColor" />
       </svg>
     )
   if (kind === 'rapid_descent')
     return (
       <svg {...common}>
-        <path d="M3 3.5 8 8.5l5-5M3 8.5l5 5 5-5" fill="none" stroke={color} strokeWidth="1.6" />
+        <path d="M3 2.8 8 7.8l5-5M3 8.2l5 5 5-5" fill="none" stroke="currentColor" strokeWidth="1.7" />
       </svg>
     )
   if (kind === 'quake')
     return (
       <svg {...common}>
-        <circle cx="8" cy="8" r="6.2" fill="none" stroke={color} strokeWidth="1" />
-        <circle cx="8" cy="8" r="2.4" fill={color} />
+        <circle cx="8" cy="8" r="6.2" fill="none" stroke="currentColor" strokeWidth="1.1" />
+        <circle cx="8" cy="8" r="2.4" fill="currentColor" />
       </svg>
     )
   return (
     <svg {...common}>
-      <circle cx="5" cy="8" r="2.2" fill={color} />
-      <circle cx="11.5" cy="8" r="2.2" fill="none" stroke={color} strokeWidth="1.2" />
+      <circle cx="5" cy="8" r="2.4" fill="currentColor" />
+      <circle cx="11.6" cy="8" r="2.4" fill="none" stroke="currentColor" strokeWidth="1.3" />
     </svg>
   )
 }
 
 // --------------------------------------------------------------------------------------------
-// Top bar
+// Legend: one line per layer. The count, the switch and the freshness are the same object.
 // --------------------------------------------------------------------------------------------
 
-function TopBar({ now }: { now: number | null }) {
+function layerStatus(status: FeedStatus, now: number | null) {
+  const updated = status.updatedAt === null ? null : Date.parse(status.updatedAt)
+  if (updated === null || Number.isNaN(updated)) {
+    // Nothing received yet. Only call it a failure if the server said so.
+    return { stale: status.note !== null, fill: 0, text: status.note ?? 'waiting for data', more: '' }
+  }
+  if (now === null) return { stale: false, fill: 0, text: ' ', more: '' }
+  const age = Math.max(0, now - updated)
+  const stale = age > STALE_AFTER_MS[status.layer] || !status.ok
+  let text =
+    status.layer === 'satellites'
+      ? `computed now, orbit data ${span(age)} old`
+      : status.layer === 'aircraft'
+        ? `positions ${span(age)} old`
+        : `list ${span(age)} old`
+  if (stale) {
+    const reason = !status.ok && status.note ? status.note : 'no fresh update is arriving'
+    text = `Stale, ${span(age)} old: ${reason}.`
+    if (status.layer === 'aircraft') text += ' Marks are held still.'
+    if (status.layer === 'satellites') text += ' Positions drift as orbit data ages.'
+  }
+  return { stale, fill: Math.min(1, age / STALE_AFTER_MS[status.layer]), text, more: status.note ?? '' }
+}
+
+function LayerLine({ layer, count, name, now }: { layer: LayerId; count: number | null; name: string; now: number | null }) {
+  const on = useAppStore((s) => s.visible[layer])
+  const toggleLayer = useAppStore((s) => s.toggleLayer)
+  const status = useAppStore((s) => s.feed[layer])
+  const shown = useRolling(count)
+  const state = layerStatus(status, now)
+
+  return (
+    <li>
+      <button
+        type="button"
+        role="switch"
+        aria-checked={on}
+        aria-label={`${name}: ${count === null ? 'loading' : number.format(count)}. ${on ? 'Shown' : 'Hidden'}`}
+        title={`${on ? 'Hide' : 'Show'} ${name}${state.more ? `. Source says: ${state.more}` : ''}`}
+        onClick={() => toggleLayer(layer)}
+        className="vt-layer"
+        data-stale={state.stale}
+        style={{ ['--vt-layer' as string]: LAYER_COLORS[layer] }}
+      >
+        <LayerMark layer={layer} on={on} />
+        <span className={`vt-layer-count vt-narrow ${shown === null ? 'vt-breathe' : ''}`}>
+          {shown === null ? '–' : number.format(shown)}
+        </span>
+        <span className="vt-layer-text">
+          <span className="vt-layer-name">{name}</span>
+          <span className="vt-layer-age vt-semi">{on ? state.text : 'Hidden. Click to show.'}</span>
+        </span>
+        <span className="vt-gauge" aria-hidden>
+          <span style={{ width: `${state.fill * 100}%` }} />
+        </span>
+      </button>
+    </li>
+  )
+}
+
+function Head({ now }: { now: number | null }) {
   const satellites = useAppStore((s) => s.catalog?.rows.length ?? null)
   const aircraft = useAppStore((s) => s.aircraft?.rows.length ?? null)
   const quakes = useAppStore((s) => s.quakes)
+  const quakesKnown = useAppStore((s) => s.feed.quakes.updatedAt !== null || s.quakes.length > 0)
   const { militaryOnly } = useAircraftSource()
   const quakesToday =
-    now === null ? null : quakes.filter((q) => now - Date.parse(q.time) <= 24 * 3600_000).length
+    now === null || !quakesKnown ? null : quakes.filter((q) => now - Date.parse(q.time) <= 24 * 3600_000).length
 
-  const counts: { layer: LayerId; value: number | null; label: string }[] = [
-    { layer: 'satellites', value: satellites, label: 'satellites' },
-    { layer: 'aircraft', value: aircraft, label: militaryOnly ? 'military aircraft' : 'aircraft' },
-    { layer: 'quakes', value: quakesToday, label: 'earthquakes in 24 h' },
-  ]
+  // The how-to line leaves once the visitor has shown they know how.
+  const [used, setUsed] = useState(false)
+  useEffect(() => {
+    const done = () => setUsed(true)
+    window.addEventListener('pointerdown', done, { once: true })
+    window.addEventListener('wheel', done, { once: true, passive: true })
+    return () => {
+      window.removeEventListener('pointerdown', done)
+      window.removeEventListener('wheel', done)
+    }
+  }, [])
 
   return (
-    <header className="vt-top flex flex-wrap items-start justify-between gap-x-8 gap-y-2 px-4 pt-3 pb-6 md:px-6 md:pt-5">
-      <div className="max-w-[30rem]">
-        <h1 className="text-[22px] leading-none font-light tracking-[0.34em] uppercase md:text-[26px]">
-          Vantage
-        </h1>
-        <p className="mt-2 text-[13px] leading-snug text-[var(--vt-ink-2)] md:text-[14px]">
-          Every active satellite, {militaryOnly ? 'military aircraft in flight' : 'the aircraft in the air'}{' '}
-          and the past day&rsquo;s earthquakes, where they are right now. Unusual events are flagged
-          as they happen. Drag to turn, scroll to zoom, click anything.
-        </p>
-      </div>
-      <dl className="flex gap-5 md:gap-8">
-        {counts.map((c) => (
-          <div key={c.layer} className="flex flex-col-reverse">
-            <dt className="text-[11px] text-[var(--vt-ink-2)] md:text-[12px]">{c.label}</dt>
-            <dd
-              className="text-[20px] leading-tight font-light md:text-[28px]"
-              style={{ color: LAYER_COLORS[c.layer] }}
-            >
-              {c.value === null ? '–' : number.format(c.value)}
-            </dd>
-          </div>
-        ))}
-      </dl>
+    <header className="vt-head">
+      <h1 className="vt-name vt-wide">Vantage</h1>
+      <p className="vt-what">
+        Every active satellite, {militaryOnly ? 'military aircraft in flight' : 'the aircraft in the air'} and
+        the past day&rsquo;s earthquakes, where they are right now.
+      </p>
+      <p className="vt-hint" data-used={used}>
+        Drag to turn, scroll to zoom, click anything.
+      </p>
+      <ul className="vt-legend" aria-label="Layers">
+        <LayerLine layer="satellites" count={satellites} name="satellites" now={now} />
+        <LayerLine layer="aircraft" count={aircraft} name={militaryOnly ? 'military aircraft' : 'aircraft'} now={now} />
+        <LayerLine layer="quakes" count={quakesToday} name="earthquakes, past 24 h" now={now} />
+      </ul>
     </header>
   )
 }
 
 // --------------------------------------------------------------------------------------------
-// Layers and "Above me"
+// Above me
 // --------------------------------------------------------------------------------------------
 
 type Locating = 'idle' | 'asking' | 'refused' | 'failed' | 'unsupported'
 
 function AboveList({ title, items, onPick }: { title: string; items: AboveItem[]; onPick: (i: AboveItem) => void }) {
   return (
-    <div className="mt-3">
-      <h3 className="text-[12px] text-[var(--vt-ink-2)]">
-        {title} ({items.length})
+    <>
+      <h3>
+        {title}: {items.length}
       </h3>
-      {items.length === 0 ? (
-        <p className="mt-1 text-[13px] text-[var(--vt-ink-3)]">None right now.</p>
-      ) : (
-        <ul className="vt-scroll mt-1 max-h-[9.5rem]">
+      {items.length > 0 && (
+        <ul className="vt-scroll vt-above-list">
           {items.map((item) => (
             <li key={item.id}>
-              <button
-                type="button"
-                onClick={() => onPick(item)}
-                className="vt-row flex w-full items-baseline justify-between gap-3 px-1 py-[3px] text-left"
-              >
-                <span className="min-w-0">
-                  <span className="block truncate text-[13px]">{item.label}</span>
-                  <span className="block truncate text-[12px] text-[var(--vt-ink-3)]">{item.detail}</span>
-                </span>
-                <span className="shrink-0 text-[12px] text-[var(--vt-ink-2)]">
-                  {number.format(Math.round(item.distanceKm))} km
-                </span>
+              <button type="button" onClick={() => onPick(item)} className="vt-above-row">
+                <span className="vt-above-label">{item.label}</span>
+                <span className="vt-above-km vt-semi">{number.format(Math.round(item.distanceKm))} km</span>
+                <span className="vt-above-detail vt-semi">{item.detail}</span>
               </button>
             </li>
           ))}
         </ul>
       )}
-    </div>
+    </>
   )
 }
 
-function LayersPanel({ className }: { className: string }) {
-  const visible = useAppStore((s) => s.visible)
-  const toggleLayer = useAppStore((s) => s.toggleLayer)
+function AboveMe() {
   const observer = useAppStore((s) => s.observer)
   const setObserver = useAppStore((s) => s.setObserver)
   const flyTo = useAppStore((s) => s.flyTo)
@@ -226,7 +307,6 @@ function LayersPanel({ className }: { className: string }) {
   const aboveSatellites = useAppStore((s) => s.aboveSatellites)
   const aboveAircraft = useAppStore((s) => s.aboveAircraft)
   const [locating, setLocating] = useState<Locating>('idle')
-  const { militaryOnly } = useAircraftSource()
 
   function locate() {
     if (typeof navigator === 'undefined' || !('geolocation' in navigator)) {
@@ -246,110 +326,102 @@ function LayersPanel({ className }: { className: string }) {
     )
   }
 
-  function clear() {
-    setObserver(null)
-    setLocating('idle')
-  }
+  if (observer !== null)
+    return (
+      <section aria-label="Above me" className="vt-above vt-after">
+        <div className="vt-above-head">
+          <h2>
+            Above {Math.abs(observer.lat).toFixed(1)}°{observer.lat >= 0 ? 'N' : 'S'}, {Math.abs(observer.lon).toFixed(1)}°
+            {observer.lon >= 0 ? 'E' : 'W'}
+          </h2>
+          <button
+            type="button"
+            className="vt-link"
+            onClick={() => {
+              setObserver(null)
+              setLocating('idle')
+            }}
+          >
+            Forget my location
+          </button>
+        </div>
+        <div className="vt-above-lists">
+          <AboveList
+            title="Satellites 10° or more above the horizon"
+            items={aboveSatellites}
+            onPick={(item) => select(item.selection)}
+          />
+          <AboveList title="Aircraft within 100 km" items={aboveAircraft} onPick={(item) => select(item.selection)} />
+        </div>
+      </section>
+    )
 
   return (
-    <section aria-label="Layers" className={`vt-panel vt-scroll px-4 py-3 ${className}`}>
-      <h2 className="text-[13px] font-normal text-[var(--vt-ink-2)]">Layers</h2>
-      <ul className="mt-1">
-        {LAYERS.map((layer) => {
-          const on = visible[layer.id]
-          return (
-            <li key={layer.id}>
-              <button
-                type="button"
-                role="switch"
-                aria-checked={on}
-                onClick={() => toggleLayer(layer.id)}
-                className="vt-row -mx-1 flex w-[calc(100%+0.5rem)] items-center gap-3 px-1 py-[6px] text-left"
-              >
-                <LayerMark layer={layer.id} on={on} />
-                <span className={`min-w-0 flex-1 ${on ? '' : 'opacity-45'}`}>
-                  <span className="block text-[15px] leading-tight">{layer.name}</span>
-                  <span className="block text-[12px] text-[var(--vt-ink-3)]">
-                    {layer.id === 'aircraft' && militaryOnly ? `Military only. ${layer.how}` : layer.how}
-                  </span>
-                </span>
-                <span className="text-[12px] text-[var(--vt-ink-2)]">{on ? 'Shown' : 'Hidden'}</span>
-              </button>
-            </li>
-          )
-        })}
-      </ul>
-
-      <div className="mt-3 border-t border-[var(--vt-line)] pt-3">
-        {observer === null ? (
-          <>
-            <button
-              type="button"
-              onClick={locate}
-              disabled={locating === 'asking'}
-              className="w-full border border-[rgba(233,238,244,0.34)] px-3 py-[7px] text-[14px] font-normal hover:bg-[rgba(233,238,244,0.08)] disabled:opacity-60"
-            >
-              {locating === 'asking' ? 'Waiting for your browser…' : 'Show what is above me'}
-            </button>
-            {locating === 'idle' && (
-              <p className="mt-2 text-[12px] leading-snug text-[var(--vt-ink-3)]">
-                Asks your browser for your location. It is used in this tab only and never sent to
-                us.
-              </p>
-            )}
-            {locating === 'refused' && (
-              <p className="mt-2 text-[12px] leading-snug text-[var(--vt-ink-2)]">
-                Your browser did not share a location, so there is nothing to list. Everything else
-                works without it. To try again, allow location for this site in the address bar,
-                then press the button.
-              </p>
-            )}
-            {locating === 'failed' && (
-              <p className="mt-2 text-[12px] leading-snug text-[var(--vt-ink-2)]">
-                Your browser could not work out where you are. Press the button to try again.
-              </p>
-            )}
-            {locating === 'unsupported' && (
-              <p className="mt-2 text-[12px] leading-snug text-[var(--vt-ink-2)]">
-                This browser cannot share a location, so &ldquo;above me&rdquo; is not available
-                here.
-              </p>
-            )}
-          </>
-        ) : (
-          <>
-            <div className="flex items-baseline justify-between gap-3">
-              <h2 className="text-[13px] font-normal text-[var(--vt-ink-2)]">
-                Above {Math.abs(observer.lat).toFixed(1)}°{observer.lat >= 0 ? 'N' : 'S'},{' '}
-                {Math.abs(observer.lon).toFixed(1)}°{observer.lon >= 0 ? 'E' : 'W'}
-              </h2>
-              <button type="button" onClick={clear} className="text-[12px] underline underline-offset-2">
-                Clear my location
-              </button>
-            </div>
-            <AboveList
-              title="Satellites 10° or more above the horizon"
-              items={aboveSatellites}
-              onPick={(item) => select(item.selection)}
-            />
-            <AboveList
-              title="Aircraft within 100 km"
-              items={aboveAircraft}
-              onPick={(item) => select(item.selection)}
-            />
-          </>
-        )}
-      </div>
+    <section aria-label="Above me" className="vt-above vt-after">
+      <button type="button" onClick={locate} disabled={locating === 'asking'} className="vt-button">
+        <svg width="14" height="14" viewBox="0 0 14 14" aria-hidden>
+          <circle cx="7" cy="7" r="2" fill="currentColor" />
+          <path d="M7 0v3.4M7 10.6V14M0 7h3.4M10.6 7H14" stroke="currentColor" strokeWidth="1.2" />
+        </svg>
+        {locating === 'asking' ? 'Waiting for your browser…' : 'Show what is above me'}
+      </button>
+      {locating === 'idle' && (
+        <p className="vt-small">Asks your browser where you are. The answer stays in this tab and is never sent to us.</p>
+      )}
+      {locating === 'refused' && (
+        <p className="vt-small" data-tone="plain">
+          Your browser did not share a location, so there is nothing to list. Everything else works without it. To try
+          again, allow location for this site in the address bar, then press the button.
+        </p>
+      )}
+      {locating === 'failed' && (
+        <p className="vt-small" data-tone="plain">
+          Your browser could not work out where you are. Press the button to try again.
+        </p>
+      )}
+      {locating === 'unsupported' && (
+        <p className="vt-small" data-tone="plain">
+          This browser cannot share a location, so &ldquo;above me&rdquo; is not available here.
+        </p>
+      )}
     </section>
   )
 }
 
 // --------------------------------------------------------------------------------------------
-// Live events
+// Events: what the app spotted by itself
 // --------------------------------------------------------------------------------------------
 
-function EventsPanel({ className, now }: { className: string; now: number | null }) {
+/** Alerts newer than this are counted in the heading. */
+const RECENT_ALERT_MS = 15 * 60_000
+
+/** The reading that leads a row: magnitude, emergency code or miss distance when known. */
+function eventLead(event: FeedEvent, quakes: Quake[]): { figure: string; unit: string; before: boolean } | null {
+  if (event.kind === 'quake') {
+    const quake = quakes.find((q) => q.id === event.ref)
+    const mag = quake && Number.isFinite(quake.mag) ? quake.mag : Number(/\bM\s?(\d+(?:\.\d+)?)/.exec(event.title)?.[1])
+    return Number.isFinite(mag) ? { figure: mag.toFixed(1), unit: 'M', before: true } : null
+  }
+  if (event.kind === 'aircraft_emergency') {
+    const code = /\b7[567]00\b/.exec(`${event.title} ${event.detail}`)?.[0]
+    return code ? { figure: code, unit: '', before: false } : null
+  }
+  if (event.kind === 'close_pass') {
+    const km = Number(/(\d+(?:\.\d+)?)\s?km/.exec(`${event.detail} ${event.title}`)?.[1])
+    return Number.isFinite(km) ? { figure: km < 10 ? km.toFixed(1) : String(Math.round(km)), unit: 'km', before: false } : null
+  }
+  return null
+}
+
+/** Titles arrive as "Rapid descent: BULLY37"; the kind is already shown, so keep what follows. */
+function eventTitle(event: FeedEvent): string {
+  const rest = event.title.replace(/^[^:]{1,28}:\s+/, '')
+  return rest.length > 0 ? rest : event.title
+}
+
+function Events({ now }: { now: number | null }) {
   const events = useAppStore((s) => s.events)
+  const quakes = useAppStore((s) => s.quakes)
   const flyTo = useAppStore((s) => s.flyTo)
   const select = useAppStore((s) => s.select)
 
@@ -373,57 +445,59 @@ function EventsPanel({ className, now }: { className: string; now: number | null
     if (selection) select(selection)
   }
 
+  const alertsNow =
+    now === null ? 0 : events.filter((e) => KINDS[e.kind].alert && now - Date.parse(e.at) <= RECENT_ALERT_MS).length
+
   return (
-    <section aria-label="Live events" className={`vt-panel flex min-h-0 flex-col ${className}`}>
-      <div className="flex items-baseline justify-between gap-3 px-4 pt-3 pb-2">
-        <h2 className="text-[13px] font-normal text-[var(--vt-ink-2)]">Live events</h2>
-        <span className="text-[12px] text-[var(--vt-ink-3)]">spotted automatically, newest first</span>
+    <section aria-label="Spotted automatically" className="vt-events">
+      <div className="vt-events-head">
+        <h2>Spotted automatically</h2>
+        {alertsNow > 0 ? (
+          <p data-alert="true">
+            {alertsNow} {alertsNow === 1 ? 'alert' : 'alerts'} in the past 15 min
+          </p>
+        ) : (
+          <p>{events.length > 0 ? 'newest first' : ''}</p>
+        )}
       </div>
       {events.length === 0 ? (
-        <p className="flex items-center gap-2 px-4 pb-4 text-[14px] text-[var(--vt-ink-2)]">
-          <span className="vt-breathe inline-block h-[6px] w-[6px] rounded-full bg-[var(--vt-ink-2)]" />
+        <p className="vt-quiet">
+          <i className="vt-breathe" />
           Watching. Nothing unusual right now.
         </p>
       ) : (
-        <ul className="vt-scroll min-h-0 flex-1 pb-1">
+        <ul className="vt-events-list vt-scroll">
           {events.map((event) => {
             const kind = KINDS[event.kind]
+            const lead = eventLead(event, quakes)
             return (
               <li key={event.id}>
                 <button
                   type="button"
                   onClick={() => open(event)}
-                  title="Fly to this event"
-                  className={`vt-row flex w-full gap-3 border-l-2 py-2 pr-4 pl-[14px] text-left ${
-                    fresh.has(event.id) ? 'vt-fresh' : ''
-                  }`}
-                  style={{
-                    borderLeftColor: kind.alert ? kind.color : 'transparent',
-                    ['--vt-kind' as string]: kind.color,
-                  }}
+                  title="Fly to this and select it"
+                  className="vt-event"
+                  data-alert={kind.alert}
+                  data-fresh={fresh.has(event.id)}
+                  style={{ ['--vt-kind' as string]: kind.color }}
                 >
-                  <span className="mt-[3px] shrink-0">
-                    <KindMark kind={event.kind} />
-                  </span>
-                  <span className="min-w-0 flex-1">
-                    <span className="flex items-baseline justify-between gap-3">
-                      <span
-                        className={`text-[12px] ${kind.alert ? 'font-medium' : 'font-normal'}`}
-                        style={{ color: kind.color }}
-                      >
-                        {kind.label}
-                      </span>
-                      <span className="shrink-0 text-[12px] text-[var(--vt-ink-3)]">
-                        {now === null ? '' : `${span(now - Date.parse(event.at))} ago`}
-                      </span>
-                    </span>
-                    <span className="block text-[14px] leading-snug font-normal">{event.title}</span>
-                    {event.detail && (
-                      <span className="block text-[13px] leading-snug text-[var(--vt-ink-2)]">
-                        {event.detail}
-                      </span>
+                  <span className="vt-event-lead vt-narrow">
+                    {lead === null ? (
+                      <KindMark kind={event.kind} />
+                    ) : (
+                      <>
+                        {lead.before && lead.unit && <small>{lead.unit}</small>}
+                        {lead.figure}
+                        {!lead.before && lead.unit && <small>{lead.unit}</small>}
+                      </>
                     )}
                   </span>
+                  <span>
+                    <span className="vt-event-kind">{kind.label}</span>
+                    <span className="vt-event-title">{eventTitle(event)}</span>
+                    {event.detail && <span className="vt-event-detail vt-semi">{event.detail}</span>}
+                  </span>
+                  <span className="vt-event-age vt-semi">{now === null ? '' : `${span(now - Date.parse(event.at))} ago`}</span>
                 </button>
               </li>
             )
@@ -450,7 +524,7 @@ function selectionName(selection: Selection): string {
   return 'Earthquake'
 }
 
-function DetailCard({ className }: { className: string }) {
+function DetailCard() {
   const selection = useAppStore((s) => s.selection)
   const detail = useAppStore((s) => s.detail)
   const select = useAppStore((s) => s.select)
@@ -466,33 +540,26 @@ function DetailCard({ className }: { className: string }) {
 
   if (selection === null) return null
   const what = SELECTION_NAMES[selection.kind]
-  const color = LAYER_COLORS[what.layer]
+  const key = selection.kind === 'satellite' ? selection.noradId : selection.kind === 'aircraft' ? selection.icao24 : selection.id
 
   return (
     <section
+      key={`${selection.kind}:${key}`}
       aria-label={`${what.name} details`}
-      className={`vt-panel vt-scroll px-4 py-3 ${className}`}
-      style={{ borderTopColor: color }}
+      className="vt-detail vt-scroll"
+      style={{ ['--vt-layer' as string]: LAYER_COLORS[what.layer] }}
     >
-      <div className="flex items-start justify-between gap-3">
-        <div className="min-w-0">
-          <p className="text-[12px] font-normal" style={{ color }}>
+      <div className="vt-detail-top">
+        <div style={{ minWidth: 0 }}>
+          <p className="vt-detail-kind">
+            <LayerMark layer={what.layer} />
             {what.name}
           </p>
-          <h2 className="text-[19px] leading-tight font-normal break-words">
-            {detail ? detail.title : selectionName(selection)}
-          </h2>
-          {!detail && <p className="mt-1 text-[13px] text-[var(--vt-ink-2)]">Reading its details…</p>}
-          {detail?.subtitle && (
-            <p className="mt-[2px] text-[13px] text-[var(--vt-ink-2)]">{detail.subtitle}</p>
-          )}
+          <h2>{detail ? detail.title : selectionName(selection)}</h2>
+          {!detail && <p className="vt-detail-sub">Reading its details…</p>}
+          {detail?.subtitle && <p className="vt-detail-sub">{detail.subtitle}</p>}
         </div>
-        <button
-          type="button"
-          onClick={() => select(null)}
-          aria-label="Close details"
-          className="-mt-1 -mr-2 shrink-0 px-2 py-1 text-[13px] text-[var(--vt-ink-2)] hover:text-[var(--vt-ink)]"
-        >
+        <button type="button" onClick={() => select(null)} aria-label="Close details" title="Close (Esc)" className="vt-close">
           Close
         </button>
       </div>
@@ -500,25 +567,18 @@ function DetailCard({ className }: { className: string }) {
       {detail && (
         <>
           {detail.rows.length > 0 && (
-            <dl className="mt-3 grid grid-cols-[auto_1fr] gap-x-5 gap-y-[5px] text-[14px]">
+            <dl>
               {detail.rows.map((row) => (
-                <div key={row.label} className="contents">
-                  <dt className="text-[var(--vt-ink-2)]">{row.label}</dt>
-                  <dd className="text-right font-normal break-words">{row.value}</dd>
+                <div key={row.label} style={{ display: 'contents' }}>
+                  <dt className="vt-semi">{row.label}</dt>
+                  <dd>{row.value}</dd>
                 </div>
               ))}
             </dl>
           )}
-          {detail.note && (
-            <p className="mt-3 text-[12px] leading-snug text-[var(--vt-ink-3)]">{detail.note}</p>
-          )}
+          {detail.note && <p className="vt-detail-note">{detail.note}</p>}
           {detail.link && (
-            <a
-              href={detail.link.href}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="mt-3 inline-block text-[13px] underline underline-offset-2"
-            >
+            <a href={detail.link.href} target="_blank" rel="noopener noreferrer">
               {detail.link.label}
             </a>
           )}
@@ -529,125 +589,97 @@ function DetailCard({ className }: { className: string }) {
 }
 
 // --------------------------------------------------------------------------------------------
-// Status strip: how old each layer's data is, honestly
+// Foot: the time, who else is here, where the data comes from
 // --------------------------------------------------------------------------------------------
 
-function layerStatus(status: FeedStatus, now: number | null) {
-  const updated = status.updatedAt === null ? null : Date.parse(status.updatedAt)
-  if (updated === null || Number.isNaN(updated)) {
-    // Nothing received yet. Only call it a failure if the server said so.
-    return { stale: status.note !== null, fill: 0, text: status.note ?? 'waiting for data', more: '' }
-  }
-  if (now === null) return { stale: false, fill: 0, text: '', more: '' }
-  const age = Math.max(0, now - updated)
-  const tooOld = age > STALE_AFTER_MS[status.layer]
-  const stale = tooOld || !status.ok
-  let text =
-    status.layer === 'satellites'
-      ? `positions computed live, orbit data ${span(age)} old`
-      : `${span(age)} old`
-  if (stale) {
-    const reason = !status.ok && status.note ? status.note : 'no fresh update is arriving'
-    text += ` · stale: ${reason}`
-    if (status.layer === 'aircraft') text += ' · marks are held still'
-    if (status.layer === 'satellites') text += ' · positions drift as orbit data ages'
-  }
-  // The source's own description of what it carries; shown where there is room for it.
-  const more = !stale && status.note ? status.note : ''
-  return { stale, fill: Math.min(1, age / STALE_AFTER_MS[status.layer]), text, more }
-}
-
-function StatusStrip({ now }: { now: number | null }) {
-  const feed = useAppStore((s) => s.feed)
+function Foot({ now }: { now: number | null }) {
   const watchers = useAppStore((s) => s.watchers)
   const { credit } = useAircraftSource()
-
   return (
-    <footer
-      className="vt-panel flex flex-wrap items-center gap-x-6 gap-y-1 px-4 py-2 text-[12px] md:px-6"
-      style={{ borderBottom: 'none' }}
-    >
-      {LAYERS.map((layer) => {
-        const status = layerStatus(feed[layer.id], now)
-        const color = status.stale ? LAYER_COLORS.alert : LAYER_COLORS[layer.id]
-        return (
-          <span
-            key={layer.id}
-            className="flex w-full items-baseline gap-2 sm:w-auto sm:items-center"
-            title={status.more || status.text}
-          >
-            {/* The line fills as the data ages towards the point where it counts as stale. */}
-            <span className="relative hidden h-px w-9 bg-[rgba(233,238,244,0.2)] sm:block" aria-hidden>
-              <span
-                className="absolute top-[-1px] left-0 h-[3px]"
-                style={{ width: `${Math.max(6, status.fill * 100)}%`, background: color }}
-              />
-            </span>
-            <span style={{ color }}>{layer.name}</span>
-            <span className={status.stale ? 'text-[var(--vt-ink)]' : 'text-[var(--vt-ink-2)]'}>
-              {status.text}
-              {status.more && <span className="hidden text-[var(--vt-ink-3)] 2xl:inline"> · {status.more}</span>}
-            </span>
-          </span>
-        )
-      })}
-      <span className="flex items-center gap-x-5 gap-y-1 text-[var(--vt-ink-2)] md:ml-auto">
-        {watchers > 0 && <span>{number.format(watchers)} watching now</span>}
-        <span className="hidden text-[var(--vt-ink-3)] lg:inline">
-          Data: {credit}, CelesTrak, USGS
+    <footer className="vt-foot vt-after">
+      <span className="vt-foot-clock">{now === null ? ' ' : `${new Date(now).toISOString().slice(11, 19)} UTC`}</span>
+      {watchers > 0 && (
+        <span>
+          {number.format(watchers)} {watchers === 1 ? 'person' : 'people'} watching now
         </span>
-        <Link href="/about" className="text-[var(--vt-ink)] underline underline-offset-2">
-          How it works
-        </Link>
-      </span>
+      )}
+      <span className="vt-semi">Data: {credit}, CelesTrak, USGS</span>
+      <Link href="/about">How it works</Link>
     </footer>
   )
 }
 
 // --------------------------------------------------------------------------------------------
 
+type Sheet = 'events' | 'above'
+
 export default function Hud() {
   const now = useNow()
+
+  // Opening: the name and the three counts stand alone while the first real numbers arrive.
+  // It ends when the satellite catalogue is in (or has failed), and at once if the visitor
+  // reaches for the globe.
+  const satellitesIn = useAppStore(
+    (s) => s.catalog !== null || (s.feed.satellites.updatedAt === null && s.feed.satellites.note !== null),
+  )
+  const [phase, setPhase] = useState<'opening' | 'settled'>('opening')
+  const mounted = useRef<number | null>(null)
+  useEffect(() => {
+    if (mounted.current === null) mounted.current = performance.now()
+    if (phase === 'settled') return
+    const settle = () => setPhase('settled')
+    const elapsed = performance.now() - mounted.current
+    const timer = setTimeout(settle, Math.max(0, (satellitesIn ? OPENING_MIN_MS : OPENING_MAX_MS) - elapsed))
+    window.addEventListener('pointerdown', settle)
+    window.addEventListener('wheel', settle, { passive: true })
+    window.addEventListener('keydown', settle)
+    return () => {
+      clearTimeout(timer)
+      window.removeEventListener('pointerdown', settle)
+      window.removeEventListener('wheel', settle)
+      window.removeEventListener('keydown', settle)
+    }
+  }, [satellitesIn, phase])
+
+  // On a phone the events and "above me" share one sheet above the bottom bar.
+  const [sheet, setSheet] = useState<Sheet | null>(null)
   const eventCount = useAppStore((s) => s.events.length)
-  // On a phone the two side panels start closed so the globe is visible; one opens at a time.
-  const [phonePanel, setPhonePanel] = useState<'layers' | 'events' | null>(null)
-  const tab = (panel: 'layers' | 'events', label: string) => (
-    <button
-      type="button"
-      aria-expanded={phonePanel === panel}
-      onClick={() => setPhonePanel(phonePanel === panel ? null : panel)}
-      className={`vt-panel px-3 py-[6px] text-[13px] ${phonePanel === panel ? 'font-normal' : 'text-[var(--vt-ink-2)]'}`}
-    >
+  const anyAlert = useAppStore((s) => s.events.some((e) => KINDS[e.kind].alert))
+  const selection = useAppStore((s) => s.selection)
+  useEffect(() => {
+    // Picking something closes the sheet so its card and the globe are both visible.
+    if (selection !== null) setSheet(null)
+  }, [selection])
+
+  const tab = (id: Sheet, label: string, count?: number, alert?: boolean) => (
+    <button type="button" className="vt-tab" aria-expanded={sheet === id} onClick={() => setSheet(sheet === id ? null : id)}>
       {label}
+      {count !== undefined && count > 0 && <b data-alert={alert}>{count}</b>}
     </button>
   )
 
   return (
-    <div className={`vt ${jost.className} pointer-events-none fixed inset-0 z-10 flex flex-col`}>
-      <TopBar now={now} />
+    <div className={`vt vt-hud ${face.className}`} data-phase={phase} data-sheet={sheet ?? undefined}>
+      <div className="vt-scrim" aria-hidden />
 
-      <div className="-mt-3 flex gap-2 px-4 md:hidden">
-        {tab('layers', 'Layers')}
-        {tab('events', eventCount > 0 ? `Live events (${eventCount})` : 'Live events')}
+      <div className="vt-left">
+        <Head now={now} />
+        <AboveMe />
       </div>
 
-      <div className="flex min-h-0 flex-1 flex-col gap-3 px-4 py-3 md:grid md:grid-cols-[minmax(0,300px)_1fr_minmax(0,340px)] md:grid-rows-[minmax(0,1fr)_auto] md:px-6 md:pt-0 md:pb-4">
-        <LayersPanel
-          className={`max-h-[42vh] md:col-start-1 md:row-span-2 md:row-start-1 md:block md:max-h-full md:self-start ${
-            phonePanel === 'layers' ? 'block' : 'hidden'
-          }`}
-        />
-        <EventsPanel
-          now={now}
-          className={`max-h-[42vh] md:col-start-3 md:row-span-2 md:row-start-1 md:flex md:max-h-full md:self-start ${
-            phonePanel === 'events' ? 'flex' : 'hidden'
-          }`}
-        />
-        {/* Beside the layers panel, not under it, so "above me" lists and a card fit together. */}
-        <DetailCard className="mt-auto max-h-[40vh] md:col-start-2 md:row-start-2 md:mt-0 md:max-h-[60vh] md:w-[320px] md:justify-self-start" />
+      <DetailCard />
+
+      <div className="vt-right vt-after">
+        <Events now={now} />
       </div>
 
-      <StatusStrip now={now} />
+      <div className="vt-spacer" aria-hidden />
+      <nav className="vt-tabs vt-after" aria-label="Panels">
+        {tab('events', 'Spotted', eventCount, anyAlert)}
+        {tab('above', 'Above me')}
+      </nav>
+
+      <Foot now={now} />
     </div>
   )
 }
