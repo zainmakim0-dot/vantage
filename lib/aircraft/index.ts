@@ -51,8 +51,9 @@ function clamp(v: number, lo: number, hi: number): number {
 }
 
 function label(row: AircraftRow): string {
+  // Some transponders send filler such as "@@@@@@@@": with no letter or digit it is not a callsign.
   const callsign = row[1]?.trim()
-  return callsign ? callsign : row[0].toUpperCase()
+  return callsign && /[A-Za-z0-9]/.test(callsign) ? callsign : row[0].toUpperCase()
 }
 
 function buildTrack(snapshot: AircraftSnapshot): Track {
