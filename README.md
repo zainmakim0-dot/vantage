@@ -35,7 +35,7 @@ flowchart LR
 
   subgraph supa["Supabase"]
     CRON["pg_cron + pg_net<br/>schedules, secret from Vault"]
-    FA["Edge Function<br/>ingest-aircraft"]
+    FA["ingest-aircraft<br/>Edge Function (adsb.lol) or<br/>Next.js route on Vercel (OpenSky)"]
     FQ["Edge Function<br/>ingest-quakes"]
     DB[("Postgres<br/>snapshots, positions, quakes,<br/>satellite catalogue, events, feed status")]
     RT["Realtime<br/>changes + presence"]
@@ -84,7 +84,7 @@ Browsers do not receive the large snapshots through the live channel. They watch
 | **Postgres tables** | `aircraft_snapshots` (the newest three collections, one compact JSON array each), `aircraft_positions` (one row per aircraft per snapshot, kept for an hour, for trails), `satellite_catalog` (one row of orbital elements), `quakes` (kept for two days), `events` (one row per detected event, with a unique key so nothing is listed twice), `feed_status` (per layer: when its data was collected, how many items, whether the last attempt worked) |
 | **Database functions** | `ingest_aircraft`, `ingest_quakes` and `store_satellites` each store a delivery, detect events and delete old rows in one transaction. `claim_ingest` and `defer_ingest` make sure a provider is never called more often than it allows, even when ticks overlap or a call fails. `aircraft_trail` is the one function visitors may call: one aircraft's past hour, oldest first |
 | **Row-level security** | On for every table. Visitors (the public key) can read the six data tables and write to none. The write functions can be run only by the server key. Rows created by the pipeline check are hidden from visitors by the `events` read policy, so a test can never put a fake emergency in someone's feed |
-| **Edge Functions** | `ingest-aircraft` and `ingest-quakes` fetch a feed, tidy it and hand it to the database. `ingest-satellites` exists but is not scheduled (see [limits](#limits)). Each one refuses callers that do not send a shared secret |
+| **Edge Functions** | `ingest-aircraft` and `ingest-quakes` fetch a feed, tidy it and hand it to the database. `ingest-satellites` exists but is not scheduled (see [limits](#limits)). Each one refuses callers that do not send a shared secret. The OpenSky fetch has a twin outside Supabase, `app/api/ingest-aircraft` on Vercel, because OpenSky does not answer Supabase's servers; it is started by the same database schedule, sends the same secret and writes through the same `ingest_aircraft` function |
 | **pg_cron + pg_net** | The database starts the functions itself: `ingest-aircraft` every 30 seconds (the function decides whether enough time has passed to fetch), `ingest-quakes` every minute, and an hourly job that trims the schedule's own log |
 | **Vault** | Holds the shared secret the schedule sends to the functions. This repository is public, so the secret is in no file here; `scripts/set-cron-secret.mjs` puts it in Vault once |
 | **Realtime: database changes** | New rows in `events` and any change to `feed_status` are pushed to every open page. A 30-second poll of those two small tables is the safety net if the live connection drops |
@@ -121,9 +121,13 @@ calls also wait out the full gap. Aircraft positions more than 60 seconds old at
 time are dropped, because they are too old to move forward honestly.
 
 **Which aircraft source is running.** The app was built for OpenSky. OpenSky does not answer
-requests from Supabase's servers (checked 2026-12-10: connections hang), so the function has a
-second source, chosen by one setting. The status strip under the globe always names the source
-in use, and the layer is labelled "military aircraft" when that is what it shows.
+requests from Supabase's servers (checked 2026-12-10: connections hang), so there are two ways
+round that, both in this repository: the Edge Function can read adsb.lol's military list
+instead, or the OpenSky fetch can run in a route of the Next.js app on Vercel
+(`app/api/ingest-aircraft`), started by the same database schedule. Either way the snapshot
+goes through the same database function, so storage, event detection and live push do not
+change. The status strip under the globe always names the source in use, and the layer is
+labelled "military aircraft" when that is what it shows.
 
 ## Accuracy check
 
@@ -166,8 +170,10 @@ npm run check:pipeline        # check the whole pipeline against the live projec
 
 Before `db:push`, change the project address in `private.call_ingest` in
 `supabase/migrations/20261210020000_schedules.sql` to your own; it is written out in full
-there. For the full OpenSky feed, set `AIRCRAFT_SOURCE=opensky` with `OPENSKY_CLIENT_ID` and
-`OPENSKY_CLIENT_SECRET`, on a host OpenSky will answer.
+there. For the full OpenSky feed, deploy the Next.js app with `SUPABASE_SECRET_KEY`,
+`INGEST_SECRET`, `OPENSKY_CLIENT_ID` and `OPENSKY_CLIENT_SECRET` set on the host, and point the
+aircraft schedule at its `/api/ingest-aircraft` address (`private.call_ingest` accepts a full
+`https://` address as well as a function name).
 
 `npm run seed:satellites -- --fetch` downloads a fresh catalogue from CelesTrak first. Run it
 at most once every two hours.
@@ -185,6 +191,7 @@ satellite catalogue is stored, and that a visitor can read every table and write
 | `supabase/migrations/` | Tables, policies, database functions, schedules |
 | `supabase/functions/` | The three ingest Edge Functions |
 | `app/`, `components/` | The page, the globe and the interface |
+| `app/api/ingest-aircraft/` | The OpenSky fetch, for hosts OpenSky will answer |
 | `workers/` | The satellite worker: positions, orbit lines, close passes |
 | `lib/` | Shared data shapes, the app store, the live-data loader, the aircraft and earthquake layers |
 | `scripts/` | Seeding, the Vault secret, and the pipeline check |
@@ -195,8 +202,8 @@ satellite catalogue is stored, and that a visitor can read every table and write
 Built in a 90-minute hackathon window. What it does not do, or does only roughly:
 
 - **Aircraft coverage depends on the source.** On adsb.lol the layer is military aircraft
-  only, a few hundred, up to three minutes old. The full worldwide feed needs a host OpenSky
-  will answer.
+  only, a few hundred, up to three minutes old. On OpenSky it is every aircraft OpenSky's
+  volunteer receivers can hear, about 90 seconds old; oceans and remote regions have gaps.
 - **Aircraft move in straight lines between snapshots.** A turn made since the last snapshot
   is not visible until the next one arrives.
 - **No routes or destinations.** The feeds do not carry them. An aircraft's card shows its

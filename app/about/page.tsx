@@ -136,11 +136,12 @@ export default function About() {
             </span>{' '}
             A server function collects one worldwide snapshot of airborne aircraft at a time: id,
             callsign, position, height, speed, heading, climb rate and transponder code. The app
-            is built for the OpenSky Network feed of all aircraft. OpenSky does not answer requests
-            from Supabase&rsquo;s servers, so the function can instead use adsb.lol&rsquo;s list of
-            military aircraft, a few hundred at a time, every three minutes. The status strip under
-            the globe always names the source in use, and the layer is labelled &ldquo;military
-            aircraft&rdquo; when that is what it shows.
+            is built for the OpenSky Network feed of all aircraft, about every 90 seconds. OpenSky
+            does not answer requests from Supabase&rsquo;s servers, so that one fetch can run in
+            the web app&rsquo;s own server instead, started by the same database schedule. The
+            fallback is adsb.lol&rsquo;s list of military aircraft, a few hundred at a time, every
+            three minutes. The status strip under the globe always names the source in use, and the
+            layer is labelled &ldquo;military aircraft&rdquo; when that is what it shows.
           </p>
           <p>
             <span className={strong} style={{ color: LAYER_COLORS.quakes }}>
