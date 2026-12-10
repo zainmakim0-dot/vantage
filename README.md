@@ -5,7 +5,7 @@ at its true height, aircraft in flight, and the past day's earthquakes. It watch
 itself and lists unusual events as they happen: aircraft emergencies, rapid descents, satellites
 passing close to each other, and significant earthquakes.
 
-**Live: LIVE_URL** (no sign-in; open it and drag the globe)
+**Live: https://vantage-sage-mu.vercel.app** (no sign-in; open it and drag the globe)
 
 ![Vantage: the globe with satellites, aircraft, earthquakes and the live events feed](docs/screenshot.png)
 
@@ -21,7 +21,7 @@ shows how old its data is, and when a feed stops, the layer says so instead of f
 - Click an event in the feed to fly to it.
 - Press "Show what is above me" to list the satellites overhead and the aircraft within 100 km.
   Your location stays in the browser tab.
-- Read [how it works](LIVE_URL/about) in plain words.
+- Read [how it works](https://vantage-sage-mu.vercel.app/about) in plain words.
 
 ## How it works
 
@@ -132,7 +132,14 @@ labelled "military aircraft" when that is what it shows.
 ## Accuracy check
 
 The app's position for the International Space Station was compared with an independent live
-source at the same moment. The difference was **ISS_DELTA_KM km**.
+source. The difference was **0.21 km**.
+
+How it was measured, once: the app's own orbit code and the same orbital elements as the live
+catalogue were evaluated for the exact second of one reading from
+[wheretheiss.at](https://wheretheiss.at) (2026-12-10 22:50:20 UTC, station at
+419 km). The two positions were 0.21 km apart in three dimensions. The comparison ran the
+app's code outside the browser. It is one reading, not a statistic. The card you see on screen
+a few seconds later shows a different place, because the station moves 7.7 km every second.
 
 Satellite positions are a model's output, not a measurement. With fresh orbital elements the
 model is typically within a few kilometres; the error grows as the elements age, and the
@@ -148,8 +155,9 @@ npm install
 cp .env.example .env.local    # then fill it in from your Supabase project's API settings
 ```
 
-Add one more line to `.env.local`: `INGEST_SECRET=` followed by any random string of 24
-characters or more.
+Add one more line to `.env.local`: `INGEST_SECRET=` followed by a random string of 24
+characters or more (`openssl rand -hex 32` makes one). It is the shared secret the database
+schedule sends to the ingest functions.
 
 To see the globe against a project that already has data, that is enough:
 
@@ -161,12 +169,15 @@ To build the backend in your own project:
 
 ```bash
 npm run db:push               # create the tables, functions, policies and schedules
-npx supabase functions deploy # deploy the three ingest functions
+npx supabase functions deploy --no-verify-jwt --use-api --yes   # deploy the three ingest functions
 npx supabase secrets set INGEST_SECRET=<same value as .env.local> SB_SECRET_KEY=<your secret key> AIRCRAFT_SOURCE=adsblol-mil
 node --env-file=.env.local scripts/set-cron-secret.mjs   # put the shared secret in Vault; schedules start working
 npm run seed:satellites       # load the committed satellite catalogue
 npm run check:pipeline        # check the whole pipeline against the live project
 ```
+
+The functions are deployed without Supabase's own caller check because each one checks the
+shared secret itself; `--use-api` builds them without Docker.
 
 Before `db:push`, change the project address in `private.call_ingest` in
 `supabase/migrations/20261210020000_schedules.sql` to your own; it is written out in full
@@ -183,6 +194,8 @@ new aircraft snapshot arrives and `feed_status` follows it, that a fake emergenc
 rapid descent each produce exactly one event even when sent twice, that `aircraft_trail`
 returns rows oldest first, that earthquakes ingest without duplicate events, that the
 satellite catalogue is stored, and that a visitor can read every table and write to none.
+It passed 8 of 8 against the live project on 2026-12-10 (run with `-- --no-wait`, on the
+military aircraft source; its "more than 3,000 aircraft" rule applies only on OpenSky).
 
 ### Where things are
 
