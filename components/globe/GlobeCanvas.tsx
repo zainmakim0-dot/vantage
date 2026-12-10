@@ -302,6 +302,25 @@ export default function GlobeCanvas() {
     const raycaster = new THREE.Raycaster()
     const pointer = new THREE.Vector2()
     let down: { x: number; y: number; t: number } | null = null
+    const pickAt = (clientX: number, clientY: number) => {
+      const rect = renderer.domElement.getBoundingClientRect()
+      pointer.set(((clientX - rect.left) / rect.width) * 2 - 1, -((clientY - rect.top) / rect.height) * 2 + 1)
+      camera.updateMatrixWorld()
+      raycaster.setFromCamera(pointer, camera)
+      const visibleNow = useAppStore.getState().visible
+      // Nearest hit wins, except that satellites (thousands, always in front) give way to an
+      // aircraft or earthquake under the pointer, which would otherwise be almost unclickable.
+      let best: ReturnType<GlobeLayer['pick']> = null
+      let bestSurface: ReturnType<GlobeLayer['pick']> = null
+      for (const layer of layers) {
+        if (!visibleNow[layer.id]) continue
+        const hit = layer.pick(raycaster)
+        if (!hit) continue
+        if (!best || hit.distance < best.distance) best = hit
+        if (layer.id !== 'satellites' && (!bestSurface || hit.distance < bestSurface.distance)) bestSurface = hit
+      }
+      return bestSurface ?? best
+    }
     const onPointerDown = (e: PointerEvent) => {
       if (e.button !== 0) return
       down = { x: e.clientX, y: e.clientY, t: performance.now() }
@@ -311,21 +330,22 @@ export default function GlobeCanvas() {
       down = null
       if (!start || e.button !== 0) return
       if (Math.hypot(e.clientX - start.x, e.clientY - start.y) > 5 || performance.now() - start.t > 600) return
-      const rect = renderer.domElement.getBoundingClientRect()
-      pointer.set(((e.clientX - rect.left) / rect.width) * 2 - 1, -((e.clientY - rect.top) / rect.height) * 2 + 1)
-      camera.updateMatrixWorld()
-      raycaster.setFromCamera(pointer, camera)
-      const visibleNow = useAppStore.getState().visible
-      let best: ReturnType<GlobeLayer['pick']> = null
-      for (const layer of layers) {
-        if (!visibleNow[layer.id]) continue
-        const hit = layer.pick(raycaster)
-        if (hit && (!best || hit.distance < best.distance)) best = hit
-      }
+      const best = pickAt(e.clientX, e.clientY)
       useAppStore.getState().select(best ? best.selection : null)
     }
+    // Show a hand over anything that can be clicked (checked a few times a second, mouse only).
+    let lastHover = 0
+    const onPointerMove = (e: PointerEvent) => {
+      if (e.pointerType !== 'mouse' || e.buttons !== 0) return
+      const now = performance.now()
+      if (now - lastHover < 90) return
+      lastHover = now
+      renderer.domElement.style.cursor = pickAt(e.clientX, e.clientY) ? 'pointer' : 'grab'
+    }
+    renderer.domElement.style.cursor = 'grab'
     renderer.domElement.addEventListener('pointerdown', onPointerDown)
     renderer.domElement.addEventListener('pointerup', onPointerUp)
+    renderer.domElement.addEventListener('pointermove', onPointerMove)
 
     // ---- Size ----
     const resize = () => {
@@ -388,6 +408,7 @@ export default function GlobeCanvas() {
       window.removeEventListener('resize', resize)
       renderer.domElement.removeEventListener('pointerdown', onPointerDown)
       renderer.domElement.removeEventListener('pointerup', onPointerUp)
+      renderer.domElement.removeEventListener('pointermove', onPointerMove)
       controls.removeEventListener('start', onControlStart)
       controls.dispose()
       for (const layer of layers) layer.dispose()

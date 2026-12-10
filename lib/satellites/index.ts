@@ -8,7 +8,7 @@ import { LAYER_COLORS } from '../theme'
 import { useAppStore } from '../store'
 import type { WorkerIn, WorkerOut } from './protocol'
 
-const PICK_TOLERANCE_PX = 9
+const PICK_TOLERANCE_PX = 7
 
 export type OrbitBand = 'low' | 'medium' | 'geostationary' | 'other'
 
@@ -33,8 +33,8 @@ function bandColors(): Record<OrbitBand, THREE.Color> {
   const base = new THREE.Color(LAYER_COLORS.satellites)
   return {
     low: base.clone(),
-    medium: base.clone().offsetHSL(-0.09, 0.05, 0.02), // towards aqua
-    geostationary: base.clone().offsetHSL(0.1, 0.1, 0.06), // towards violet
+    medium: base.clone().offsetHSL(-0.11, 0.05, 0.0), // towards aqua
+    geostationary: base.clone().offsetHSL(0.13, 0.15, 0.04), // towards violet
     other: base.clone().offsetHSL(0.02, -0.35, -0.08), // muted
   }
 }
@@ -62,8 +62,11 @@ const POINT_VERTEX = /* glsl */ `
     vec4 mv = modelViewMatrix * vec4(p, 1.0);
     gl_Position = projectionMatrix * mv;
     float px = uSize * scale * uPxPerUnit / max(0.001, -mv.z);
-    vFade = clamp(px / uMinPx, 0.55, 1.0);
-    gl_PointSize = clamp(px, uMinPx, uMaxPx);
+    // Sparse high orbits keep a larger floor so the geostationary ring reads from far away.
+    float high = step(1.2, scale);
+    float minPx = uMinPx * (1.0 + 0.45 * high);
+    vFade = mix(clamp(px / uMinPx, 0.5, 1.0), 1.0, high);
+    gl_PointSize = clamp(px, minPx, uMaxPx);
     vColor = color;
   }
 `
@@ -75,7 +78,7 @@ const POINT_FRAGMENT = /* glsl */ `
     float d = length(gl_PointCoord - 0.5);
     float a = smoothstep(0.5, 0.12, d);
     if (a < 0.02) discard;
-    gl_FragColor = vec4(vColor * (0.65 + 0.6 * a), a * 0.9 * vFade);
+    gl_FragColor = vec4(vColor * (0.65 + 0.6 * a), a * 0.8 * vFade);
     #include <colorspace_fragment>
   }
 `
@@ -383,7 +386,7 @@ export function createSatelliteLayer(): GlobeLayer {
         new THREE.LineBasicMaterial({
           color: new THREE.Color(LAYER_COLORS.selected),
           transparent: true,
-          opacity: 0.55,
+          opacity: 0.8,
           depthWrite: false,
         }),
       )
