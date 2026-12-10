@@ -377,7 +377,6 @@ export function createAircraftLayer(): GlobeLayer {
       useAppStore.getState().setDetail({
         selection,
         title: selectedIcao.toUpperCase(),
-        subtitle: 'Aircraft',
         rows: [{ label: 'ICAO id', value: selectedIcao.toUpperCase() }],
         note: 'Not in the latest report',
       })
@@ -411,7 +410,8 @@ export function createAircraftLayer(): GlobeLayer {
     useAppStore.getState().setDetail({
       selection,
       title: label(row),
-      subtitle: track.emergency[selectedIndex] ? `Aircraft · squawking ${row[8]}` : 'Aircraft',
+      // The card header already says "Aircraft", so the subtitle is only used for an emergency code.
+      subtitle: track.emergency[selectedIndex] ? `Squawking ${row[8]}` : undefined,
       rows,
       note: stale
         ? 'Position estimated from the last report; held still because the report is over 5 minutes old'
