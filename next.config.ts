@@ -8,6 +8,10 @@ const nextConfig: NextConfig = {
         as: "*.css",
       },
     },
+    resolveAlias: {
+      // See lib/vendor/satellite-pure.js: the package entry pulls in a WASM worker that hangs the build.
+      "satellite.js": "./lib/vendor/satellite-pure.js",
+    },
   },
 };
 
