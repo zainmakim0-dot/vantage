@@ -51,7 +51,7 @@ void main() {
   float core = ${CORE.toFixed(2)};
   float px = fwidth(r);
   float ring = 1.0 - smoothstep(0.0, max(0.03, px * 1.6), abs(r - core));
-  float fill = (1.0 - smoothstep(0.0, core, r)) * 0.3;
+  float fill = (1.0 - smoothstep(0.0, core, r)) * 0.16;
   float centre = (1.0 - smoothstep(0.02, max(0.06, px * 2.0), r)) * 0.9;
   float a = max(ring, max(fill, centre)) * vParams.x;
   if (vParams.y > 0.5) {
@@ -215,7 +215,6 @@ export function createQuakeLayer(): GlobeLayer {
     const when = new Date(it.timeMs)
     const rows: DetailInfo['rows'] = [
       { label: 'Magnitude', value: Number.isFinite(q.mag) ? q.mag.toFixed(1) : 'not reported' },
-      { label: 'Place', value: q.place || 'not reported' },
       { label: 'Depth', value: Number.isFinite(q.depthKm) ? `${q.depthKm.toFixed(1)} km` : 'not reported' },
       {
         label: 'Time',

@@ -500,7 +500,7 @@ export function createAircraftLayer(): GlobeLayer {
 
       // Keep marks a steady, small size on screen: grow a little as the camera comes closer.
       const camDist = ctx.camera.position.length()
-      baseScale = 0.0046 * Math.pow(clamp((camDist - 1) / 1.6, 0.01, 3), 0.8)
+      baseScale = 0.0052 * Math.pow(clamp((camDist - 1) / 1.6, 0.01, 3), 0.8)
 
       const n = track.n
       const elapsedS = elapsedSeconds(track, nowMs)
