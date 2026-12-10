@@ -94,15 +94,19 @@ function useRolling(value: number | null): number | null {
 let lastGoodAircraftNote = ''
 
 /** The aircraft source says in its note what it covers; the interface repeats it, never more. */
-function useAircraftSource(): { militaryOnly: boolean; credit: string } {
+function useAircraftSource(): { militaryOnly: boolean; credit: string; coverage: string } {
   const status = useAppStore((s) => s.feed.aircraft)
-  // When an update fails the note becomes the error, which says nothing about the aircraft
-  // still on screen, so the description from the last good update is kept.
+  // Only a healthy update describes the aircraft on screen. When an update fails its note is
+  // the error, so the description from the last healthy update is kept instead.
   if (status.ok && status.note) lastGoodAircraftNote = status.note
-  const note = lastGoodAircraftNote || status.note || ''
+  const note = lastGoodAircraftNote
+  const named = /adsb\.[a-z]+/i.exec(note)?.[0].toLowerCase() ?? (/opensky/i.test(note) ? 'OpenSky Network' : null)
   return {
     militaryOnly: /military/i.test(note),
-    credit: /adsb\.lol/i.test(note) ? 'adsb.lol' : 'OpenSky Network',
+    // Until a healthy update names its source, every source the server may use is credited.
+    credit: named ?? 'OpenSky Network, adsb.fi or adsb.lol',
+    // What the source itself says it covers, shown as written so the count is not over-read.
+    coverage: note,
   }
 }
 
@@ -176,27 +180,42 @@ function KindMark({ kind }: { kind: EventKind }) {
 // Legend: one line per layer. The count, the switch and the freshness are the same object.
 // --------------------------------------------------------------------------------------------
 
-/** `dataAt` is the time stamped on the data itself, when the store holds one; it beats the feed's last-attempt time. */
+const HELD: Record<LayerId, { thing: string; whenStale: string }> = {
+  satellites: { thing: 'Orbits', whenStale: 'so positions have drifted' },
+  aircraft: { thing: 'Positions', whenStale: 'held still' },
+  quakes: { thing: 'List', whenStale: 'so recent ones may be missing' },
+}
+
+/**
+ * One plain sentence about how fresh a layer is. The server's own note is never printed when
+ * an update failed (it is an error message); it goes in `more`, which is shown as a tooltip.
+ * `dataAt` is the time stamped on the data itself, when the store holds one; it beats the
+ * feed's last-attempt time.
+ */
 function layerStatus(status: FeedStatus, now: number | null, dataAt: string | null) {
   const at = dataAt ?? status.updatedAt
   const updated = at === null ? null : Date.parse(at)
+  const more = status.note ?? ''
   if (updated === null || Number.isNaN(updated)) {
     // Nothing received yet. Only call it a failure if the server said so.
+    const refused = status.note !== null
     return {
-      stale: status.note !== null,
-      failed: false,
+      stale: false,
+      failed: refused,
       fill: 0,
-      text: status.note ? `No data: ${status.note}` : 'waiting for data',
-      short: status.note ? 'no data' : 'waiting',
-      more: '',
+      text: refused ? 'Feed not answering. Nothing to show yet.' : 'waiting for data',
+      short: refused ? 'feed not answering' : 'waiting',
+      more,
     }
   }
-  if (now === null) return { stale: false, fill: 0, text: ' ', short: ' ', failed: false, more: '' }
+  if (now === null) return { stale: false, failed: false, fill: 0, text: '\u00a0', short: '\u00a0', more }
   const age = Math.max(0, now - updated)
   // Stale means too old to trust. A failed update with recent data on screen is said plainly
   // but is not called stale.
   const stale = age > STALE_AFTER_MS[status.layer]
   const failed = !status.ok && !stale
+  const held = HELD[status.layer]
+  const cause = status.ok ? 'No fresh update' : 'Feed not answering'
   let text =
     status.layer === 'satellites'
       ? `computed now, orbits fetched ${span(age)} ago`
@@ -205,17 +224,14 @@ function layerStatus(status: FeedStatus, now: number | null, dataAt: string | nu
         : `list ${span(age)} old`
   // The same fact in the few words a phone has room for.
   let short = status.layer === 'satellites' ? `orbits ${span(age)} old` : `${span(age)} old`
-  const why = !status.ok && status.note ? status.note.slice(0, 110) : 'no fresh update is arriving'
   if (stale) {
     short = `stale, ${span(age)} old`
-    text = `Stale, ${span(age)} old: ${why}.`
-    if (status.layer === 'aircraft') text += ' Marks are held still.'
-    if (status.layer === 'satellites') text += ' Positions drift as orbit data ages.'
+    text = `${cause}. ${held.thing} from ${span(age)} ago, ${held.whenStale}.`
   } else if (failed) {
-    short = `update failed, ${span(age)} old`
-    text = `Last update failed (${why}). Showing data ${span(age)} old.`
+    short = `feed down, ${span(age)} old`
+    text = `Feed not answering. Showing ${held.thing.toLowerCase()} from ${span(age)} ago.`
   }
-  return { stale, failed, fill: Math.min(1, age / STALE_AFTER_MS[status.layer]), text, short, more: status.note ?? '' }
+  return { stale, failed, fill: Math.min(1, age / STALE_AFTER_MS[status.layer]), text, short, more }
 }
 
 function LayerLine({
@@ -223,12 +239,15 @@ function LayerLine({
   count,
   name,
   shortName = name,
+  coverage = '',
   now,
 }: {
   layer: LayerId
   count: number | null
   name: string
   shortName?: string
+  /** The source's own description of what it covers, shown under a healthy layer. */
+  coverage?: string
   now: number | null
 }) {
   const on = useAppStore((s) => s.visible[layer])
@@ -247,7 +266,7 @@ function LayerLine({
         role="switch"
         aria-checked={on}
         aria-label={`${name}: ${count === null ? 'loading' : number.format(count)}. ${on ? 'Shown' : 'Hidden'}`}
-        title={`${on ? 'Hide' : 'Show'} ${name}${state.more ? `. Source says: ${state.more}` : ''}`}
+        title={`${on ? 'Hide' : 'Show'} ${name}${state.more ? `. The feed reports: ${state.more}` : ''}`}
         onClick={() => toggleLayer(layer)}
         className="vt-layer"
         data-stale={state.stale}
@@ -264,7 +283,10 @@ function LayerLine({
             <span className="vt-tight">{shortName}</span>
           </span>
           <span className="vt-layer-age vt-semi">
-            <span className="vt-roomy">{on ? state.text : 'Hidden. Click to show.'}</span>
+            <span className="vt-roomy">
+              {on ? state.text : 'Hidden. Click to show.'}
+              {on && coverage && !state.stale && !state.failed && <span className="vt-layer-cover">{coverage}</span>}
+            </span>
             <span className="vt-tight">{on ? state.short : 'hidden'}</span>
           </span>
         </span>
@@ -281,7 +303,7 @@ function Head({ now }: { now: number | null }) {
   const aircraft = useAppStore((s) => s.aircraft?.rows.length ?? null)
   const quakes = useAppStore((s) => s.quakes)
   const quakesKnown = useAppStore((s) => s.feed.quakes.updatedAt !== null || s.quakes.length > 0)
-  const { militaryOnly } = useAircraftSource()
+  const { militaryOnly, coverage } = useAircraftSource()
   const quakesToday =
     now === null || !quakesKnown ? null : quakes.filter((q) => now - Date.parse(q.time) <= 24 * 3600_000).length
 
@@ -301,7 +323,7 @@ function Head({ now }: { now: number | null }) {
     <header className="vt-head">
       <h1 className="vt-name vt-wide">Vantage</h1>
       <p className="vt-what">
-        Every active satellite, {militaryOnly ? 'military aircraft in flight' : 'the aircraft in the air'} and
+        Every active satellite, {militaryOnly ? 'military aircraft in flight' : 'aircraft in flight'} and
         the past day&rsquo;s earthquakes, where they are right now.
       </p>
       <p className="vt-hint" data-used={used}>
@@ -309,7 +331,13 @@ function Head({ now }: { now: number | null }) {
       </p>
       <ul className="vt-legend" aria-label="Layers">
         <LayerLine layer="satellites" count={satellites} name="satellites" now={now} />
-        <LayerLine layer="aircraft" count={aircraft} name={militaryOnly ? 'military aircraft' : 'aircraft'} now={now} />
+        <LayerLine
+          layer="aircraft"
+          count={aircraft}
+          name={militaryOnly ? 'military aircraft' : 'aircraft'}
+          coverage={coverage}
+          now={now}
+        />
         <LayerLine layer="quakes" count={quakesToday} name="earthquakes, past 24 h" shortName="quakes, 24 h" now={now} />
       </ul>
     </header>
