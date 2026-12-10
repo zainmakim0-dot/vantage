@@ -21,6 +21,12 @@
   backdrop-filter: blur(10px);
 }
 
+/* The name and counts sit straight on the globe; a fade keeps them readable over bright ground. */
+.vt-top {
+  background: linear-gradient(to bottom, rgba(4, 6, 10, 0.92), rgba(4, 6, 10, 0.72) 55%, rgba(4, 6, 10, 0));
+  text-shadow: 0 0 12px rgba(4, 6, 10, 0.9);
+}
+
 .vt-scroll {
   overflow-y: auto;
   scrollbar-width: thin;

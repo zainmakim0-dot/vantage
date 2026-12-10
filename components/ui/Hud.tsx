@@ -149,7 +149,7 @@ function TopBar({ now }: { now: number | null }) {
   ]
 
   return (
-    <header className="flex flex-wrap items-start justify-between gap-x-8 gap-y-2 px-4 pt-3 md:px-6 md:pt-5">
+    <header className="vt-top flex flex-wrap items-start justify-between gap-x-8 gap-y-2 px-4 pt-3 pb-6 md:px-6 md:pt-5">
       <div className="max-w-[30rem]">
         <h1 className="text-[22px] leading-none font-light tracking-[0.34em] uppercase md:text-[26px]">
           Vantage
@@ -626,12 +626,12 @@ export default function Hud() {
     <div className={`vt ${jost.className} pointer-events-none fixed inset-0 z-10 flex flex-col`}>
       <TopBar now={now} />
 
-      <div className="flex gap-2 px-4 pt-2 md:hidden">
+      <div className="-mt-3 flex gap-2 px-4 md:hidden">
         {tab('layers', 'Layers')}
         {tab('events', eventCount > 0 ? `Live events (${eventCount})` : 'Live events')}
       </div>
 
-      <div className="flex min-h-0 flex-1 flex-col gap-3 px-4 py-3 md:grid md:grid-cols-[minmax(0,300px)_1fr_minmax(0,340px)] md:grid-rows-[minmax(0,1fr)_auto] md:px-6 md:py-4">
+      <div className="flex min-h-0 flex-1 flex-col gap-3 px-4 py-3 md:grid md:grid-cols-[minmax(0,300px)_1fr_minmax(0,340px)] md:grid-rows-[minmax(0,1fr)_auto] md:px-6 md:pt-0 md:pb-4">
         <LayersPanel
           className={`max-h-[42vh] md:col-start-1 md:row-start-1 md:block md:max-h-full md:self-start ${
             phonePanel === 'layers' ? 'block' : 'hidden'
