@@ -54,6 +54,12 @@ const round = (v: unknown, places: number, scale = 1): number | null => {
   return Math.round(v * scale * f) / f
 }
 
+// Some transponders send filler such as "@@@@@@@@" instead of a callsign; treat that as none.
+const callsign = (v: unknown): string => {
+  const text = typeof v === 'string' ? v.trim() : ''
+  return /^[A-Za-z0-9][A-Za-z0-9 -]*$/.test(text) ? text : ''
+}
+
 // The OpenSky token lasts about 30 minutes; keep it while this worker stays warm.
 let cachedToken: { value: string; expiresAt: number } | null = null
 
@@ -100,7 +106,7 @@ async function fromOpenSky(): Promise<Snapshot> {
     if (s[3] != null && time - s[3] > STALE_POSITION_SECONDS) continue // too old to extrapolate from
     aircraft.push([
       s[0],
-      typeof s[1] === 'string' ? s[1].trim() : '',
+      callsign(s[1]),
       round(lon, 4),
       round(lat, 4),
       round(s[7], 0),
@@ -137,7 +143,7 @@ async function fromAdsbLolMilitary(): Promise<Snapshot> {
     const altFt = typeof a.alt_baro === 'number' ? a.alt_baro : a.alt_geom
     aircraft.push([
       a.hex.toLowerCase(),
-      typeof a.flight === 'string' ? a.flight.trim() : '',
+      callsign(a.flight),
       round(a.lon, 4),
       round(a.lat, 4),
       round(altFt, 0, 0.3048),
@@ -223,7 +229,7 @@ async function fromAdsbFiRegions(): Promise<Snapshot> {
     const altFt = typeof a.alt_baro === 'number' ? a.alt_baro : a.alt_geom
     aircraft.push([
       hex,
-      typeof a.flight === 'string' ? a.flight.trim() : '',
+      callsign(a.flight),
       round(lon, 4),
       round(lat, 4),
       round(altFt, 0, 0.3048), // feet to metres
