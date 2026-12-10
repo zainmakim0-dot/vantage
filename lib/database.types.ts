@@ -9,7 +9,77 @@ export type Database = {
   }
   "public": {
           Tables: {
-            "items": {
+            "aircraft_positions": {
+                  Row: {
+                    "alt_m": number | null,"callsign": string | null,"icao24": string,"lat": number,"lon": number,"squawk": string | null,"taken_at": string,"track_deg": number | null,"velocity_ms": number | null,"vertical_rate_ms": number | null
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "alt_m"?: number | null,"callsign"?: string | null,"icao24": string,"lat": number,"lon": number,"squawk"?: string | null,"taken_at": string,"track_deg"?: number | null,"velocity_ms"?: number | null,"vertical_rate_ms"?: number | null
+                  }
+                  Update: {
+                    "alt_m"?: number | null,"callsign"?: string | null,"icao24"?: string,"lat"?: number,"lon"?: number,"squawk"?: string | null,"taken_at"?: string,"track_deg"?: number | null,"velocity_ms"?: number | null,"vertical_rate_ms"?: number | null
+                  }
+                  Relationships: [
+                    
+                  ]
+                },"aircraft_snapshots": {
+                  Row: {
+                    "aircraft_count": number,"data": NonNullable<Json>,"id": number,"taken_at": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "aircraft_count": number,"data": NonNullable<Json>,"id"?: never,"taken_at": string
+                  }
+                  Update: {
+                    "aircraft_count"?: number,"data"?: NonNullable<Json>,"id"?: never,"taken_at"?: string
+                  }
+                  Relationships: [
+                    
+                  ]
+                },"events": {
+                  Row: {
+                    "alt_m": number | null,"dedupe_key": string,"detail": string | null,"happened_at": string,"id": number,"kind": string,"lat": number | null,"lon": number | null,"ref": string | null,"title": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "alt_m"?: number | null,"dedupe_key": string,"detail"?: string | null,"happened_at": string,"id"?: never,"kind": string,"lat"?: number | null,"lon"?: number | null,"ref"?: string | null,"title": string
+                  }
+                  Update: {
+                    "alt_m"?: number | null,"dedupe_key"?: string,"detail"?: string | null,"happened_at"?: string,"id"?: never,"kind"?: string,"lat"?: number | null,"lon"?: number | null,"ref"?: string | null,"title"?: string
+                  }
+                  Relationships: [
+                    
+                  ]
+                },"feed_status": {
+                  Row: {
+                    "item_count": number | null,"layer": string,"note": string | null,"ok": boolean,"updated_at": string | null
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "item_count"?: number | null,"layer": string,"note"?: string | null,"ok"?: boolean,"updated_at"?: string | null
+                  }
+                  Update: {
+                    "item_count"?: number | null,"layer"?: string,"note"?: string | null,"ok"?: boolean,"updated_at"?: string | null
+                  }
+                  Relationships: [
+                    
+                  ]
+                },"ingest_claims": {
+                  Row: {
+                    "attempted_at": string,"layer": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "attempted_at": string,"layer": string
+                  }
+                  Update: {
+                    "attempted_at"?: string,"layer"?: string
+                  }
+                  Relationships: [
+                    
+                  ]
+                },"items": {
                   Row: {
                     "created_at": string,"data": NonNullable<Json>,"id": string,"owner_id": string,"title": string
                   }
@@ -37,13 +107,63 @@ export type Database = {
                   Relationships: [
                     
                   ]
+                },"quakes": {
+                  Row: {
+                    "depth_km": number | null,"id": string,"lat": number,"lon": number,"mag": number | null,"place": string | null,"time": string,"url": string | null
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "depth_km"?: number | null,"id": string,"lat": number,"lon": number,"mag"?: number | null,"place"?: string | null,"time": string,"url"?: string | null
+                  }
+                  Update: {
+                    "depth_km"?: number | null,"id"?: string,"lat"?: number,"lon"?: number,"mag"?: number | null,"place"?: string | null,"time"?: string,"url"?: string | null
+                  }
+                  Relationships: [
+                    
+                  ]
+                },"satellite_catalog": {
+                  Row: {
+                    "count": number,"data": NonNullable<Json>,"fetched_at": string,"id": number
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "count": number,"data": NonNullable<Json>,"fetched_at": string,"id"?: number
+                  }
+                  Update: {
+                    "count"?: number,"data"?: NonNullable<Json>,"fetched_at"?: string,"id"?: number
+                  }
+                  Relationships: [
+                    
+                  ]
                 }
           }
           Views: {
             [_ in never]: never
           }
           Functions: {
-            [_ in never]: never
+            "aircraft_trail":
+{ Args: { "p_icao24": string }; Returns: {
+              "alt_m": number,"lat": number,"lon": number,"taken_at": string
+            }[]
+                           },
+"claim_ingest":
+{ Args: { "p_layer": string,"p_min_gap_seconds": number }; Returns: boolean
+                           },
+"defer_ingest":
+{ Args: { "p_layer": string,"p_seconds": number }; Returns: undefined
+                           },
+"ingest_aircraft":
+{ Args: { "p": Json }; Returns: Json
+                           },
+"ingest_quakes":
+{ Args: { "p": Json }; Returns: Json
+                           },
+"report_feed_failure":
+{ Args: { "p_layer": string,"p_note": string }; Returns: undefined
+                           },
+"store_satellites":
+{ Args: { "p": Json }; Returns: Json
+                           }
           }
           Enums: {
             [_ in never]: never
