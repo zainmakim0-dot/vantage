@@ -131,8 +131,10 @@
 }
 .vt-foot > * {
   pointer-events: auto;
+  white-space: nowrap;
 }
 .vt-foot a {
+  white-space: nowrap;
   color: var(--vt-ink);
   text-decoration: underline;
   text-decoration-thickness: 1px;
@@ -805,7 +807,8 @@
     margin: 0 -16px;
     padding: 7px 16px calc(8px + env(safe-area-inset-bottom));
     justify-content: space-between;
-    gap: 12px;
+    flex-wrap: wrap;
+    gap: 2px 12px;
     border-top: 0;
     background: rgba(var(--vt-space), 0.92);
     font-size: 11.5px;
