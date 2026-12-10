@@ -1,0 +1,23 @@
+{
+  "name": "supabase-hack",
+  "version": "1.0.0",
+  "scripts": {
+    "db:new": "supabase migration new",
+    "db:push": "set -a && . ./.env.local && set +a && supabase db push --remote --yes",
+    "db:types": "supabase gen types --remote --lang typescript --schema public > lib/database.types.ts",
+    "test": "node --env-file=.env.local scripts/smoke-test.mjs"
+  },
+  "keywords": [],
+  "author": "",
+  "license": "ISC",
+  "description": "",
+  "devDependencies": {
+    "supabase": "^3.6.0"
+  },
+  "dependencies": {
+    "@supabase/supabase-js": "^2.109.0",
+    "ws": "^8.23.2"
+  },
+  "type": "module",
+  "private": true
+}
