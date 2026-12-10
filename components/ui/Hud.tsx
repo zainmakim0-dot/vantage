@@ -174,9 +174,9 @@ function layerStatus(status: FeedStatus, now: number | null) {
   const updated = status.updatedAt === null ? null : Date.parse(status.updatedAt)
   if (updated === null || Number.isNaN(updated)) {
     // Nothing received yet. Only call it a failure if the server said so.
-    return { stale: status.note !== null, fill: 0, text: status.note ?? 'waiting for data', more: '' }
+    return { stale: status.note !== null, fill: 0, text: status.note ?? 'waiting for data', short: status.note ? 'no data' : 'waiting', more: '' }
   }
-  if (now === null) return { stale: false, fill: 0, text: ' ', more: '' }
+  if (now === null) return { stale: false, fill: 0, text: ' ', short: ' ', more: '' }
   const age = Math.max(0, now - updated)
   const stale = age > STALE_AFTER_MS[status.layer] || !status.ok
   let text =
@@ -185,16 +185,31 @@ function layerStatus(status: FeedStatus, now: number | null) {
       : status.layer === 'aircraft'
         ? `positions ${span(age)} old`
         : `list ${span(age)} old`
+  // The same fact in the few words a phone has room for.
+  let short = status.layer === 'satellites' ? `orbits ${span(age)} old` : `${span(age)} old`
   if (stale) {
+    short = `stale, ${span(age)} old`
     const reason = !status.ok && status.note ? status.note : 'no fresh update is arriving'
     text = `Stale, ${span(age)} old: ${reason}.`
     if (status.layer === 'aircraft') text += ' Marks are held still.'
     if (status.layer === 'satellites') text += ' Positions drift as orbit data ages.'
   }
-  return { stale, fill: Math.min(1, age / STALE_AFTER_MS[status.layer]), text, more: status.note ?? '' }
+  return { stale, fill: Math.min(1, age / STALE_AFTER_MS[status.layer]), text, short, more: status.note ?? '' }
 }
 
-function LayerLine({ layer, count, name, now }: { layer: LayerId; count: number | null; name: string; now: number | null }) {
+function LayerLine({
+  layer,
+  count,
+  name,
+  shortName = name,
+  now,
+}: {
+  layer: LayerId
+  count: number | null
+  name: string
+  shortName?: string
+  now: number | null
+}) {
   const on = useAppStore((s) => s.visible[layer])
   const toggleLayer = useAppStore((s) => s.toggleLayer)
   const status = useAppStore((s) => s.feed[layer])
@@ -219,8 +234,14 @@ function LayerLine({ layer, count, name, now }: { layer: LayerId; count: number 
           {shown === null ? '–' : number.format(shown)}
         </span>
         <span className="vt-layer-text">
-          <span className="vt-layer-name">{name}</span>
-          <span className="vt-layer-age vt-semi">{on ? state.text : 'Hidden. Click to show.'}</span>
+          <span className="vt-layer-name">
+            <span className="vt-roomy">{name}</span>
+            <span className="vt-tight">{shortName}</span>
+          </span>
+          <span className="vt-layer-age vt-semi">
+            <span className="vt-roomy">{on ? state.text : 'Hidden. Click to show.'}</span>
+            <span className="vt-tight">{on ? state.short : 'hidden'}</span>
+          </span>
         </span>
         <span className="vt-gauge" aria-hidden>
           <span style={{ width: `${state.fill * 100}%` }} />
@@ -264,7 +285,7 @@ function Head({ now }: { now: number | null }) {
       <ul className="vt-legend" aria-label="Layers">
         <LayerLine layer="satellites" count={satellites} name="satellites" now={now} />
         <LayerLine layer="aircraft" count={aircraft} name={militaryOnly ? 'military aircraft' : 'aircraft'} now={now} />
-        <LayerLine layer="quakes" count={quakesToday} name="earthquakes, past 24 h" now={now} />
+        <LayerLine layer="quakes" count={quakesToday} name="earthquakes, past 24 h" shortName="quakes, 24 h" now={now} />
       </ul>
     </header>
   )
@@ -416,6 +437,8 @@ function eventLead(event: FeedEvent, quakes: Quake[]): { figure: string; unit: s
 /** Titles arrive as "Rapid descent: BULLY37"; the kind is already shown, so keep what follows. */
 function eventTitle(event: FeedEvent): string {
   const rest = event.title.replace(/^[^:]{1,28}:\s+/, '')
+  // Some transponders send filler such as "@@@@@@@@" where the callsign should be.
+  if (rest.length > 0 && !/[\p{L}\p{N}]/u.test(rest)) return 'No readable callsign'
   return rest.length > 0 ? rest : event.title
 }
 
