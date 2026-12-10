@@ -153,13 +153,24 @@ function postSelected(tMs: number) {
   const i = selected
   if (i < 0 || i >= n) return
   const rec = recs[i]
-  if (!rec || !ok[i]) {
+  // The card shows where it is at tMs exactly (the shared samples run a second ahead).
+  let now = null
+  if (rec) {
+    try {
+      now = sgp4(rec, minutesSinceEpoch(rec, tMs))
+    } catch {
+      now = null
+    }
+  }
+  if (!rec || !now || !now.position || !ok[i]) {
     post({ type: 'selected', index: i, ok: false, t: tMs })
     return
   }
-  const j = i * 3
-  const g = geodetic(ecf[j], ecf[j + 1], ecf[j + 2])
-  const speed = Math.hypot(vel[j], vel[j + 1], vel[j + 2])
+  const gmstNow = gstime(new Date(tMs))
+  const px = now.position.x * Math.cos(gmstNow) + now.position.y * Math.sin(gmstNow)
+  const py = -now.position.x * Math.sin(gmstNow) + now.position.y * Math.cos(gmstNow)
+  const g = geodetic(px, py, now.position.z)
+  const speed = Math.hypot(now.velocity.x, now.velocity.y, now.velocity.z)
   // One revolution, frozen at the current sidereal time so it draws as a closed ellipse.
   const periodMin = 1440 / rows[i][4]
   const gmst = gstime(new Date(tMs))
@@ -341,7 +352,7 @@ function runTick() {
   let valid = 0
   for (let i = 0; i < n; i++) valid += ok[i]
   post({ type: 'positions', t: tMs, positions, valid }, [positions.buffer])
-  if (selected >= 0) postSelected(tMs)
+  if (selected >= 0) postSelected(Date.now())
   if (tick % CLOSE_EVERY_TICKS === 0) findClosePasses(tMs)
   if (observer && tick % ABOVE_EVERY_TICKS === 0) findAbove()
   tick++

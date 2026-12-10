@@ -349,7 +349,7 @@ export function createSatelliteLayer(): GlobeLayer {
         fragmentShader: POINT_FRAGMENT,
         uniforms: {
           uMix: { value: 1 },
-          uSize: { value: 0.0125 },
+          uSize: { value: 0.0075 },
           uPxPerUnit: { value: 1000 },
           uMinPx: { value: 2 },
           uMaxPx: { value: 14 },
@@ -412,8 +412,8 @@ export function createSatelliteLayer(): GlobeLayer {
       const pxPerUnit = size.y / 2 / Math.tan((ctx.camera.fov * Math.PI) / 360)
       const dpr = ctx.renderer.getPixelRatio()
       material.uniforms.uPxPerUnit.value = pxPerUnit
-      material.uniforms.uMinPx.value = 1.7 * dpr
-      material.uniforms.uMaxPx.value = 12 * dpr
+      material.uniforms.uMinPx.value = 1.5 * dpr
+      material.uniforms.uMaxPx.value = 9 * dpr
 
       if (ring && ringMaterial) {
         const show = visible && selectedIndex >= 0 && samples >= 2 && positionOf(selectedIndex, mix, tmp)

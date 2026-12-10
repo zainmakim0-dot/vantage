@@ -78,9 +78,9 @@ const ATMOSPHERE_FRAGMENT = /* glsl */ `
     vec3 n = normalize(vNormalW);
     vec3 ray = normalize(vPosW - cameraPosition);
     // Back faces only: strongest where the line of sight grazes the Earth, zero at the outer edge.
-    float glow = pow(clamp(dot(n, ray) / uEdge, 0.0, 1.0), 2.6);
+    float glow = pow(clamp(dot(n, ray) / uEdge, 0.0, 1.0), 3.0);
     float lit = 0.32 + 0.68 * smoothstep(-0.45, 0.45, dot(n, uSun));
-    gl_FragColor = vec4(vec3(0.24, 0.52, 1.0) * glow * lit * 0.85, 1.0);
+    gl_FragColor = vec4(vec3(0.24, 0.52, 1.0) * glow * lit * 0.75, 1.0);
     #include <colorspace_fragment>
   }
 `
@@ -189,7 +189,7 @@ export default function GlobeCanvas() {
     const earth = new THREE.Mesh(new THREE.SphereGeometry(1, 128, 64), earthMaterial)
     scene.add(earth)
 
-    const ATMOSPHERE_RADIUS = 1.16
+    const ATMOSPHERE_RADIUS = 1.12
     const atmosphereMaterial = new THREE.ShaderMaterial({
       vertexShader: ATMOSPHERE_VERTEX,
       fragmentShader: ATMOSPHERE_FRAGMENT,
