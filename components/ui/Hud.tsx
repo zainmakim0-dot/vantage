@@ -24,7 +24,7 @@ const KINDS: Record<EventKind, { label: string; color: string; alert: boolean }>
   aircraft_emergency: { label: 'Aircraft emergency', color: LAYER_COLORS.alert, alert: true },
   rapid_descent: { label: 'Rapid descent', color: LAYER_COLORS.alert, alert: true },
   quake: { label: 'Earthquake', color: LAYER_COLORS.quakes, alert: false },
-  close_pass: { label: 'Satellites passing close', color: LAYER_COLORS.satellites, alert: false },
+  close_pass: { label: 'Two satellites passing each other', color: LAYER_COLORS.satellites, alert: false },
 }
 
 /** The opening holds at least this long so the first numbers can be read arriving. */
@@ -611,8 +611,8 @@ function DetailCard() {
           {!detail && <p className="vt-detail-sub">Reading its details…</p>}
           {detail?.subtitle && <p className="vt-detail-sub">{detail.subtitle}</p>}
         </div>
-        <button type="button" onClick={() => select(null)} aria-label="Close details" title="Close (Esc)" className="vt-close">
-          Close
+        <button type="button" onClick={() => select(null)} aria-label="Dismiss details" title="Dismiss (Esc)" className="vt-close">
+          Dismiss
         </button>
       </div>
 
