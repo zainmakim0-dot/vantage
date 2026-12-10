@@ -1,6 +1,7 @@
 // Keeps the "Spotted automatically" feed varied. Thousands of satellites of one fleet pass each
 // other all day, so those rows used to crowd out everything else. A pass is listed only when
-// it is unusually tight or involves two different operators, and at most one per minute.
+// it is unusually tight or involves two different operators, at most one per minute, and never
+// two in a row.
 // Alerts and earthquakes are never dropped.
 import type { FeedEvent } from '@/lib/types'
 
@@ -35,5 +36,15 @@ export function variedFeed(events: FeedEvent[]): FeedEvent[] {
     minutes.add(minute)
     kept.add(event.id)
   }
-  return events.filter((event) => event.kind !== 'close_pass' || kept.has(event.id))
+  // Never two pass rows in a row: of a run of passes only the newest is shown, so a page left
+  // open does not slowly fill with them again.
+  const shown: FeedEvent[] = []
+  for (const event of events) {
+    if (event.kind === 'close_pass') {
+      if (!kept.has(event.id)) continue
+      if (shown.length > 0 && shown[shown.length - 1].kind === 'close_pass') continue
+    }
+    shown.push(event)
+  }
+  return shown
 }
