@@ -263,5 +263,7 @@ Built in a 90-minute hackathon window. What it does not do, or does only roughly
 - Satellite orbital elements: [CelesTrak](https://celestrak.org), maintained by Dr T.S. Kelso.
 - Earthquakes: [USGS Earthquake Hazards Program](https://earthquake.usgs.gov/earthquakes/feed/v1.0/geojson.php),
   public domain.
+- Earth images: from the [three-globe](https://github.com/vasturiano/three-globe) project's
+  example images (MIT licensed, by Vasco Asturiano), NASA Blue Marble and night-lights imagery.
 - Built with [Supabase](https://supabase.com), [Next.js](https://nextjs.org),
   [three.js](https://threejs.org) and [satellite.js](https://github.com/shashwatak/satellite-js).

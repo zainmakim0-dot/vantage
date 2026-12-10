@@ -248,6 +248,18 @@ export default function About() {
               </a>
               : the past-day earthquake feed, in the public domain.
             </li>
+            <li>
+              Earth images: from the{' '}
+              <a
+                className={link}
+                href="https://github.com/vasturiano/three-globe"
+                target="_blank"
+                rel="noopener noreferrer"
+              >
+                three-globe
+              </a>{' '}
+              project&rsquo;s example images, NASA Blue Marble and night-lights imagery.
+            </li>
           </ul>
           <p>
             Built with Supabase (Postgres, Edge Functions, scheduled jobs, Realtime), Next.js,
