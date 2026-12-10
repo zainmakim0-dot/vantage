@@ -91,9 +91,15 @@ function useRolling(value: number | null): number | null {
   return shown
 }
 
+let lastGoodAircraftNote = ''
+
 /** The aircraft source says in its note what it covers; the interface repeats it, never more. */
 function useAircraftSource(): { militaryOnly: boolean; credit: string } {
-  const note = useAppStore((s) => s.feed.aircraft.note) ?? ''
+  const status = useAppStore((s) => s.feed.aircraft)
+  // When an update fails the note becomes the error, which says nothing about the aircraft
+  // still on screen, so the description from the last good update is kept.
+  if (status.ok && status.note) lastGoodAircraftNote = status.note
+  const note = lastGoodAircraftNote || status.note || ''
   return {
     militaryOnly: /military/i.test(note),
     credit: /adsb\.lol/i.test(note) ? 'adsb.lol' : 'OpenSky Network',
@@ -170,31 +176,46 @@ function KindMark({ kind }: { kind: EventKind }) {
 // Legend: one line per layer. The count, the switch and the freshness are the same object.
 // --------------------------------------------------------------------------------------------
 
-function layerStatus(status: FeedStatus, now: number | null) {
-  const updated = status.updatedAt === null ? null : Date.parse(status.updatedAt)
+/** `dataAt` is the time stamped on the data itself, when the store holds one; it beats the feed's last-attempt time. */
+function layerStatus(status: FeedStatus, now: number | null, dataAt: string | null) {
+  const at = dataAt ?? status.updatedAt
+  const updated = at === null ? null : Date.parse(at)
   if (updated === null || Number.isNaN(updated)) {
     // Nothing received yet. Only call it a failure if the server said so.
-    return { stale: status.note !== null, fill: 0, text: status.note ?? 'waiting for data', short: status.note ? 'no data' : 'waiting', more: '' }
+    return {
+      stale: status.note !== null,
+      failed: false,
+      fill: 0,
+      text: status.note ? `No data: ${status.note}` : 'waiting for data',
+      short: status.note ? 'no data' : 'waiting',
+      more: '',
+    }
   }
-  if (now === null) return { stale: false, fill: 0, text: ' ', short: ' ', more: '' }
+  if (now === null) return { stale: false, fill: 0, text: ' ', short: ' ', failed: false, more: '' }
   const age = Math.max(0, now - updated)
-  const stale = age > STALE_AFTER_MS[status.layer] || !status.ok
+  // Stale means too old to trust. A failed update with recent data on screen is said plainly
+  // but is not called stale.
+  const stale = age > STALE_AFTER_MS[status.layer]
+  const failed = !status.ok && !stale
   let text =
     status.layer === 'satellites'
-      ? `computed now, orbit data ${span(age)} old`
+      ? `computed now, orbits fetched ${span(age)} ago`
       : status.layer === 'aircraft'
         ? `positions ${span(age)} old`
         : `list ${span(age)} old`
   // The same fact in the few words a phone has room for.
   let short = status.layer === 'satellites' ? `orbits ${span(age)} old` : `${span(age)} old`
+  const why = !status.ok && status.note ? status.note.slice(0, 110) : 'no fresh update is arriving'
   if (stale) {
     short = `stale, ${span(age)} old`
-    const reason = !status.ok && status.note ? status.note : 'no fresh update is arriving'
-    text = `Stale, ${span(age)} old: ${reason}.`
+    text = `Stale, ${span(age)} old: ${why}.`
     if (status.layer === 'aircraft') text += ' Marks are held still.'
     if (status.layer === 'satellites') text += ' Positions drift as orbit data ages.'
+  } else if (failed) {
+    short = `update failed, ${span(age)} old`
+    text = `Last update failed (${why}). Showing data ${span(age)} old.`
   }
-  return { stale, fill: Math.min(1, age / STALE_AFTER_MS[status.layer]), text, short, more: status.note ?? '' }
+  return { stale, failed, fill: Math.min(1, age / STALE_AFTER_MS[status.layer]), text, short, more: status.note ?? '' }
 }
 
 function LayerLine({
@@ -214,7 +235,10 @@ function LayerLine({
   const toggleLayer = useAppStore((s) => s.toggleLayer)
   const status = useAppStore((s) => s.feed[layer])
   const shown = useRolling(count)
-  const state = layerStatus(status, now)
+  const dataAt = useAppStore((s) =>
+    layer === 'aircraft' ? (s.aircraft?.takenAt ?? null) : layer === 'satellites' ? (s.catalog?.fetchedAt ?? null) : null,
+  )
+  const state = layerStatus(status, now, dataAt)
 
   return (
     <li>
@@ -227,6 +251,7 @@ function LayerLine({
         onClick={() => toggleLayer(layer)}
         className="vt-layer"
         data-stale={state.stale}
+        data-failed={state.failed}
         style={{ ['--vt-layer' as string]: LAYER_COLORS[layer] }}
       >
         <LayerMark layer={layer} on={on} />

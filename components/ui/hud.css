@@ -222,6 +222,9 @@
 .vt-layer[data-stale='true'] .vt-layer-age {
   color: var(--vt-alert);
 }
+.vt-layer[data-failed='true'] .vt-layer-age {
+  color: var(--vt-ink);
+}
 .vt-layer[aria-checked='false'] .vt-layer-count,
 .vt-layer[aria-checked='false'] .vt-layer-text {
   opacity: 0.36;
