@@ -8,6 +8,7 @@ import Link from 'next/link'
 import { useEffect, useRef, useState } from 'react'
 import { useAppStore } from '@/lib/store'
 import { LAYER_COLORS } from '@/lib/theme'
+import { LayerIcon } from '@/lib/icons'
 import type { AboveItem, EventKind, FeedEvent, FeedStatus, LayerId, Quake, Selection } from '@/lib/types'
 import { face } from './font'
 import './hud.css'
@@ -125,25 +126,11 @@ function selectionForEvent(event: FeedEvent): Selection | null {
 // --------------------------------------------------------------------------------------------
 
 function LayerMark({ layer, on = true }: { layer: LayerId; on?: boolean }) {
-  const color = LAYER_COLORS[layer]
-  const common = { width: 16, height: 16, viewBox: '0 0 16 16', 'aria-hidden': true, className: 'vt-layer-mark' } as const
-  if (layer === 'satellites')
-    return (
-      <svg {...common}>
-        <circle cx="8" cy="8" r="3.2" fill={on ? color : 'none'} stroke={color} strokeWidth="1.2" />
-      </svg>
-    )
-  if (layer === 'aircraft')
-    return (
-      <svg {...common}>
-        <path d="M8 1.5 12.6 14 8 11.2 3.4 14Z" fill={on ? color : 'none'} stroke={color} strokeWidth="1.2" strokeLinejoin="round" />
-      </svg>
-    )
+  // The one icon for this layer (lib/icons): the same outline the globe draws.
   return (
-    <svg {...common}>
-      <circle cx="8" cy="8" r="6.4" fill="none" stroke={color} strokeWidth="1.2" opacity={on ? 1 : 0.6} />
-      <circle cx="8" cy="8" r="2.2" fill={on ? color : 'none'} stroke={color} strokeWidth="1.2" />
-    </svg>
+    <span className="vt-layer-mark" style={{ color: LAYER_COLORS[layer], opacity: on ? 1 : 0.45 }}>
+      <LayerIcon layer={layer} size={16} />
+    </span>
   )
 }
 
@@ -161,19 +148,8 @@ function KindMark({ kind }: { kind: EventKind }) {
         <path d="M3 2.8 8 7.8l5-5M3 8.2l5 5 5-5" fill="none" stroke="currentColor" strokeWidth="1.7" />
       </svg>
     )
-  if (kind === 'quake')
-    return (
-      <svg {...common}>
-        <circle cx="8" cy="8" r="6.2" fill="none" stroke="currentColor" strokeWidth="1.1" />
-        <circle cx="8" cy="8" r="2.4" fill="currentColor" />
-      </svg>
-    )
-  return (
-    <svg {...common}>
-      <circle cx="5" cy="8" r="2.4" fill="currentColor" />
-      <circle cx="11.6" cy="8" r="2.4" fill="none" stroke="currentColor" strokeWidth="1.3" />
-    </svg>
-  )
+  if (kind === 'quake') return <LayerIcon layer="quakes" size={22} />
+  return <LayerIcon layer="satellites" size={22} />
 }
 
 // --------------------------------------------------------------------------------------------

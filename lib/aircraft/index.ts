@@ -8,6 +8,7 @@ import { useAppStore } from '../store'
 import { fetchAircraftTrail } from '../data'
 import { haversineKm, vec3ToGeo } from '../geo'
 import { LAYER_COLORS } from '../theme'
+import { iconPolygon } from '../icons'
 import type { AboveItem, AircraftRow, AircraftSnapshot, DetailInfo, Observer, Selection, TrailPoint } from '../types'
 
 const DEG = Math.PI / 180
@@ -130,11 +131,12 @@ function estimate(track: Track, i: number, elapsedS: number, out: Float64Array):
 }
 
 function dartGeometry(): THREE.BufferGeometry {
-  // Flat in the local XZ plane, nose along +Z; local Y is "up" (away from the Earth).
+  // The shared aircraft icon (lib/icons), laid flat in the local XZ plane with its nose along +Z;
+  // local Y is "up" (away from the Earth).
+  const outline = iconPolygon('aircraft').map(([x, y]) => new THREE.Vector2(x, y))
   const g = new THREE.BufferGeometry()
-  const v = new Float32Array([0, 0, 1, -0.62, 0, -0.8, 0, 0, -0.42, 0.62, 0, -0.8])
-  g.setAttribute('position', new THREE.BufferAttribute(v, 3))
-  g.setIndex([0, 1, 2, 0, 2, 3])
+  g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(outline.flatMap((p) => [p.x, 0, p.y])), 3))
+  g.setIndex(THREE.ShapeUtils.triangulateShape(outline, []).flat())
   return g
 }
 

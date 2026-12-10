@@ -4,11 +4,16 @@ import * as THREE from 'three'
 import type { GlobeContext, GlobeLayer, PickResult } from '../globe-layer'
 import { useAppStore } from '../store'
 import { LAYER_COLORS } from '../theme'
+import { iconRadii } from '../icons'
 import type { DetailInfo, Quake, Selection } from '../types'
 
 const DEG = Math.PI / 180
 const LIFT = 0.002 // globe units above the surface
 const CORE = 0.45 // ring radius as a share of the quad's half-width (the rest is room for the pulse)
+// The mark is the shared earthquake icon (lib/icons): its ring at CORE, its centre dot in the same
+// proportion. Only the stroke differs: it stays a constant width on screen at every magnitude.
+const [ICON_OUTER, ICON_INNER, ICON_DOT] = iconRadii('quakes')
+const DOT = (CORE * ICON_DOT) / ((ICON_OUTER + ICON_INNER) / 2)
 const HOUR_MS = 60 * 60 * 1000
 const DAY_MS = 24 * HOUR_MS
 const REFRESH_MS = 5000 // how often ages (fade, "last hour" pulse) and the open card are refreshed
@@ -52,7 +57,7 @@ void main() {
   float px = fwidth(r);
   float ring = 1.0 - smoothstep(0.0, max(0.03, px * 1.6), abs(r - core));
   float fill = (1.0 - smoothstep(0.0, core, r)) * 0.16;
-  float centre = (1.0 - smoothstep(0.02, max(0.06, px * 2.0), r)) * 0.9;
+  float centre = (1.0 - smoothstep(0.02, max(${DOT.toFixed(3)}, px * 2.0), r)) * 0.9;
   float a = max(ring, max(fill, centre)) * vParams.x;
   if (vParams.y > 0.5) {
     float phase = fract(uTime * 0.45 + vParams.z);

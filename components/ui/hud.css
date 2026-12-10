@@ -195,6 +195,9 @@
 .vt-layer-mark {
   display: block;
 }
+.vt-layer-mark svg {
+  display: block;
+}
 .vt-layer-count {
   font-size: 50px;
   line-height: 0.92;

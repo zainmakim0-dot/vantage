@@ -5,6 +5,7 @@ import * as THREE from 'three'
 import type { GlobeContext, GlobeLayer, PickResult } from '../globe-layer'
 import type { AboveItem, FeedEvent, SatelliteCatalog, SatelliteRow, Selection } from '../types'
 import { LAYER_COLORS } from '../theme'
+import { iconCanvas } from '../icons'
 import { useAppStore } from '../store'
 import type { WorkerIn, WorkerOut } from './protocol'
 
@@ -52,6 +53,7 @@ const POINT_VERTEX = /* glsl */ `
   uniform float uMaxPx;
   varying vec3 vColor;
   varying float vFade;
+  varying float vIcon;
   void main() {
     if (dot(position, position) < 0.5 || dot(next, next) < 0.5) {
       gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
@@ -67,16 +69,21 @@ const POINT_VERTEX = /* glsl */ `
     float minPx = uMinPx * (1.0 + 0.45 * high);
     vFade = mix(clamp(px / uMinPx, 0.5, 1.0), 1.0, high);
     gl_PointSize = clamp(px, minPx, uMaxPx);
+    // Below about 5 px the icon cannot be told from a dot, so the soft dot is kept there.
+    vIcon = smoothstep(3.0, 5.0, gl_PointSize / uMinPx);
     vColor = color;
   }
 `
 
 const POINT_FRAGMENT = /* glsl */ `
+  uniform sampler2D uIcon; // the shared satellite icon (lib/icons)
   varying vec3 vColor;
   varying float vFade;
+  varying float vIcon;
   void main() {
     float d = length(gl_PointCoord - 0.5);
     float a = smoothstep(0.5, 0.12, d);
+    if (vIcon > 0.0) a = mix(a, texture2D(uIcon, vec2(gl_PointCoord.x, 1.0 - gl_PointCoord.y)).a, vIcon);
     if (a < 0.02) discard;
     gl_FragColor = vec4(vColor * (0.65 + 0.6 * a), a * 0.8 * vFade);
     #include <colorspace_fragment>
@@ -94,12 +101,15 @@ const RING_VERTEX = /* glsl */ `
 const RING_FRAGMENT = /* glsl */ `
   uniform vec3 uColor;
   uniform float uTime;
+  uniform sampler2D uIcon; // the shared satellite icon, drawn inside the ring
   void main() {
     float d = length(gl_PointCoord - 0.5) * 2.0;
-    float pulse = 0.72 + 0.08 * sin(uTime * 3.0);
-    float ring = smoothstep(0.1, 0.0, abs(d - pulse));
-    float dot_ = smoothstep(0.22, 0.1, d);
-    float a = max(ring, dot_);
+    float pulse = 0.8 + 0.06 * sin(uTime * 3.0);
+    float ring = smoothstep(0.08, 0.0, abs(d - pulse));
+    vec2 uv = (gl_PointCoord - 0.5) / 0.52 + 0.5;
+    float inside = step(abs(uv.x - 0.5), 0.5) * step(abs(uv.y - 0.5), 0.5);
+    float icon = texture2D(uIcon, vec2(uv.x, 1.0 - uv.y)).a * inside;
+    float a = max(ring, icon);
     if (a < 0.02) discard;
     gl_FragColor = vec4(uColor, a);
     #include <colorspace_fragment>
@@ -141,6 +151,7 @@ export function createSatelliteLayer(): GlobeLayer {
 
   let ring: THREE.Points | null = null
   let ringMaterial: THREE.ShaderMaterial | null = null
+  let iconTexture: THREE.CanvasTexture | null = null
   let orbit: THREE.Line | null = null
   let selectedIndex = -1
   let lastSelection: Selection | null = null
@@ -347,6 +358,7 @@ export function createSatelliteLayer(): GlobeLayer {
 
     init(context) {
       ctx = context
+      iconTexture = new THREE.CanvasTexture(iconCanvas('satellites', 64))
       material = new THREE.ShaderMaterial({
         vertexShader: POINT_VERTEX,
         fragmentShader: POINT_FRAGMENT,
@@ -356,6 +368,7 @@ export function createSatelliteLayer(): GlobeLayer {
           uPxPerUnit: { value: 1000 },
           uMinPx: { value: 2 },
           uMaxPx: { value: 14 },
+          uIcon: { value: iconTexture },
         },
         transparent: true,
         depthWrite: false,
@@ -369,6 +382,7 @@ export function createSatelliteLayer(): GlobeLayer {
           uPx: { value: 30 },
           uTime: { value: 0 },
           uColor: { value: new THREE.Color(LAYER_COLORS.selected) },
+          uIcon: { value: iconTexture },
         },
         transparent: true,
         depthWrite: false,
@@ -423,7 +437,7 @@ export function createSatelliteLayer(): GlobeLayer {
         ring.visible = show
         if (show) {
           ring.position.copy(tmp)
-          ringMaterial.uniforms.uPx.value = 30 * dpr
+          ringMaterial.uniforms.uPx.value = 40 * dpr
           ringMaterial.uniforms.uTime.value = (nowMs % 100_000) / 1000
         }
       }
@@ -492,6 +506,8 @@ export function createSatelliteLayer(): GlobeLayer {
       }
       ring?.geometry.dispose()
       ringMaterial?.dispose()
+      iconTexture?.dispose()
+      iconTexture = null
       orbit?.geometry.dispose()
       ;(orbit?.material as THREE.Material | undefined)?.dispose()
       ring = null
