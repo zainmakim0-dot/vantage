@@ -1,6 +1,6 @@
 import type { Metadata } from 'next'
 import Link from 'next/link'
-import { face } from '@/components/ui/font'
+import { jost } from '@/components/ui/font'
 import { LAYER_COLORS } from '@/lib/theme'
 import '@/components/ui/hud.css'
 
@@ -74,7 +74,7 @@ const link = 'text-[var(--vt-ink)] underline underline-offset-2'
 
 export default function About() {
   return (
-    <div className={`vt ${face.className} page-scroll flex-1 bg-[#04060a]`}>
+    <div className={`vt ${jost.className} page-scroll flex-1 bg-[#04060a]`}>
       <main className="mx-auto max-w-[46rem] px-5 pt-8 pb-24 md:px-8 md:pt-12">
         <Link href="/" className="text-[14px] underline underline-offset-2">
           Back to the globe
