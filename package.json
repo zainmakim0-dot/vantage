@@ -1,22 +1,41 @@
 {
-  "name": "supabase-hack",
+  "name": "vantage",
   "version": "1.0.0",
   "scripts": {
     "db:new": "supabase migration new",
     "db:push": "set -a && . ./.env.local && set +a && supabase db push --remote --yes",
     "db:types": "supabase gen types --remote --lang typescript --schema public > lib/database.types.ts",
-    "test": "node --env-file=.env.local scripts/smoke-test.mjs"
+    "test": "node --env-file=.env.local scripts/smoke-test.mjs",
+    "dev": "next dev",
+    "build": "next build",
+    "start": "next start",
+    "typecheck": "tsc --noEmit",
+    "seed:satellites": "node --env-file=.env.local scripts/seed-satellites.mjs",
+    "check:pipeline": "node --env-file=.env.local scripts/check-pipeline.mjs"
   },
   "keywords": [],
   "author": "",
   "license": "ISC",
   "description": "",
   "devDependencies": {
-    "supabase": "^3.6.0"
+    "@tailwindcss/turbopack": "4.3.3",
+    "@types/node": "^20",
+    "@types/react": "^19",
+    "@types/react-dom": "^19",
+    "@types/three": "^0.187.0",
+    "supabase": "^3.6.0",
+    "tailwindcss": "4.3.3",
+    "typescript": "^5"
   },
   "dependencies": {
     "@supabase/supabase-js": "^2.109.0",
-    "ws": "^8.23.2"
+    "next": "16.5.1",
+    "react": "19.3.1",
+    "react-dom": "19.3.1",
+    "satellite.js": "^7.2.0",
+    "three": "^0.187.0",
+    "ws": "^8.23.2",
+    "zustand": "^5.1.0"
   },
   "type": "module",
   "private": true
