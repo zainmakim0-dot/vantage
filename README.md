@@ -100,7 +100,7 @@ The schema is in [`supabase/migrations/`](supabase/migrations), the functions in
 | Event | Rule | Where it is checked | Listed |
 | --- | --- | --- | --- |
 | Aircraft emergency | Transponder code 7500 (unlawful interference), 7600 (radio failure) or 7700 (general emergency) | Database, on every aircraft snapshot | Once per aircraft per day (UTC) |
-| Rapid descent | Higher than 3,000 m and sinking between 40 and 100 m/s in two snapshots in a row (no more than 4 minutes apart), with at least 1,500 m of height actually lost between them | Database, on every aircraft snapshot | Once per aircraft per 6 hours |
+| Rapid descent | Higher than 3,000 m and sinking between 40 and 100 m/s in two snapshots in a row (no more than 4 minutes apart), with at least 1,500 m of height actually lost between them. Faster than 100 m/s is treated as a bad reading and ignored | Database, on every aircraft snapshot | Once per aircraft per 6-hour block (UTC) |
 | Significant earthquake | Magnitude 4.5 or more | Database, on every earthquake update | Once per earthquake |
 | Satellite close pass | Two satellites within 10 km of each other right now. Pairs from the same launch are ignored, and so are pairs moving at under 0.1 km/s relative to each other (docked, in formation, or sharing a slot) | Each browser, every 2 seconds, using a 10 km grid so it never compares every pair | Once per pair per hour; at most one new pass, the closest, every 20 seconds |
 
@@ -202,8 +202,8 @@ new aircraft snapshot arrives and `feed_status` follows it, that a fake emergenc
 rapid descent each produce exactly one event even when sent twice, that `aircraft_trail`
 returns rows oldest first, that earthquakes ingest without duplicate events, that the
 satellite catalogue is stored, and that a visitor can read every table and write to none.
-It passed 8 of 8 against the live project on 2026-12-10 at 23:03 UTC, on the adsb.fi source,
-with 5,646 aircraft in the snapshot it waited for.
+It passed 8 of 8 against the live project on 2026-12-10 at 23:08 UTC (run with `-- --no-wait`),
+on the adsb.fi source and the current rapid-descent rule, with 5,593 aircraft in the snapshot.
 
 ### Where things are
 
