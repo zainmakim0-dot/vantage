@@ -682,7 +682,12 @@ export default function Hud() {
   )
 
   return (
-    <div className={`vt vt-hud ${face.className}`} data-phase={phase} data-sheet={sheet ?? undefined}>
+    <div
+      className={`vt vt-hud ${face.className}`}
+      data-phase={phase}
+      data-sheet={sheet ?? undefined}
+      style={{ ['--vt-alert' as string]: LAYER_COLORS.alert }}
+    >
       <div className="vt-scrim" aria-hidden />
 
       <div className="vt-left">

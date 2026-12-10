@@ -822,6 +822,22 @@
   .vt-spacer {
     display: none;
   }
+  /* Between phone and laptop the middle is too narrow for the card, so it sits at the foot
+     of the legend column, over the "above me" lists if they are open. */
+  @media (max-width: 1239px) {
+    .vt-hud {
+      grid-template-columns: minmax(0, 310px) minmax(0, 1fr) minmax(0, 330px);
+      padding: 22px 22px 0;
+    }
+    .vt-detail {
+      grid-column: 1;
+      z-index: 1;
+      width: auto;
+      justify-self: stretch;
+      max-height: max(220px, calc(100vh - 410px));
+      background: rgba(var(--vt-space), 0.95);
+    }
+  }
   /* Short laptop screens: tighten the legend before anything has to scroll. */
   @media (max-height: 760px) {
     .vt-layer-count {
