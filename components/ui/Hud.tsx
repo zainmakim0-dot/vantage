@@ -5,12 +5,14 @@
 // what the app has spotted on the right, the selected object's card beside the legend.
 // The overlay never takes pointer input itself, so the globe stays draggable between the words.
 import Link from 'next/link'
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { useAppStore } from '@/lib/store'
 import { LAYER_COLORS } from '@/lib/theme'
 import { LayerIcon } from '@/lib/icons'
 import type { AboveItem, EventKind, FeedEvent, FeedStatus, LayerId, Quake, Selection } from '@/lib/types'
 import { face } from './font'
+import { variedFeed } from './feed-filter'
+import RightNow from './RightNow'
 import './hud.css'
 
 /** Older than this, a layer is called stale. */
@@ -494,7 +496,9 @@ function eventTitle(event: FeedEvent): string {
 }
 
 function Events({ now }: { now: number | null }) {
-  const events = useAppStore((s) => s.events)
+  const allEvents = useAppStore((s) => s.events)
+  // Satellite passes are thinned out so they do not crowd out everything else.
+  const events = useMemo(() => variedFeed(allEvents), [allEvents])
   const quakes = useAppStore((s) => s.quakes)
   const flyTo = useAppStore((s) => s.flyTo)
   const select = useAppStore((s) => s.select)
@@ -717,7 +721,7 @@ export default function Hud() {
 
   // On a phone the events and "above me" share one sheet above the bottom bar.
   const [sheet, setSheet] = useState<Sheet | null>(null)
-  const eventCount = useAppStore((s) => s.events.length)
+  const eventCount = useAppStore((s) => variedFeed(s.events).length)
   const anyAlert = useAppStore((s) => s.events.some((e) => KINDS[e.kind].alert))
   const selection = useAppStore((s) => s.selection)
   useEffect(() => {
@@ -749,6 +753,7 @@ export default function Hud() {
       <DetailCard />
 
       <div className="vt-right vt-after">
+        <RightNow now={now} />
         <Events now={now} />
       </div>
 

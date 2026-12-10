@@ -8,6 +8,7 @@ import { LAYER_COLORS } from '../theme'
 import { iconCanvas } from '../icons'
 import { useAppStore } from '../store'
 import type { WorkerIn, WorkerOut } from './protocol'
+import { clearSatelliteHighlights, publishSatelliteHighlights } from '../highlights'
 
 const PICK_TOLERANCE_PX = 7
 
@@ -242,6 +243,8 @@ export function createSatelliteLayer(): GlobeLayer {
     tB = msg.t
     samples++
     if (samples >= 2 && points) points.visible = visible
+    // The interface's live records (space station, lowest satellite) read these same samples.
+    if (samples >= 2) publishSatelliteHighlights(rows, attrA.array as Float32Array, attrB.array as Float32Array, mixAt(Date.now()))
   }
 
   function onSelected(msg: Extract<WorkerOut, { type: 'selected' }>) {
@@ -497,6 +500,7 @@ export function createSatelliteLayer(): GlobeLayer {
     dispose() {
       worker?.terminate()
       worker = null
+      clearSatelliteHighlights()
       disposeCloud()
       material?.dispose()
       material = null
