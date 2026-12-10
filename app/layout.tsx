@@ -12,10 +12,35 @@ const geistMono = Geist_Mono({
   subsets: ["latin"],
 });
 
+const siteUrl = "https://vantage-sage-mu.vercel.app";
+const title = "Vantage: live Earth tracker";
+const description =
+  "A live 3D globe of every active satellite (about 16,900), about 5,500 aircraft and the past day's earthquakes. It spots emergencies and satellite passes.";
+const previewImage = {
+  url: "/og.png",
+  width: 1200,
+  height: 630,
+  alt: "Vantage: a 3D globe covered in satellite and aircraft dots, with live counts on the left and a feed of spotted events on the right.",
+};
+
 export const metadata: Metadata = {
-  title: "Vantage: live Earth tracker",
-  description:
-    "One live 3D globe showing every satellite, about 10,000 aircraft and recent earthquakes, with automatic event spotting.",
+  metadataBase: new URL(siteUrl),
+  title,
+  description,
+  openGraph: {
+    title,
+    description,
+    url: siteUrl,
+    siteName: "Vantage",
+    type: "website",
+    images: [previewImage],
+  },
+  twitter: {
+    card: "summary_large_image",
+    title,
+    description,
+    images: [previewImage],
+  },
 };
 
 export const viewport: Viewport = {
