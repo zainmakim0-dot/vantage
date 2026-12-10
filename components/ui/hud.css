@@ -1,0 +1,71 @@
+/* Interface layer for Vantage. Layout is in Tailwind classes; this file holds what they cannot say. */
+
+.vt {
+  --vt-ink: #e9eef4;
+  --vt-ink-2: rgba(233, 238, 244, 0.66);
+  --vt-ink-3: rgba(233, 238, 244, 0.42);
+  --vt-line: rgba(233, 238, 244, 0.1);
+  --vt-panel: rgba(4, 6, 10, 0.74);
+  color: var(--vt-ink);
+  font-weight: 300;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0.01em;
+}
+
+.vt-panel {
+  pointer-events: auto;
+  background: var(--vt-panel);
+  border-top: 1px solid rgba(233, 238, 244, 0.22);
+  border-bottom: 1px solid var(--vt-line);
+  -webkit-backdrop-filter: blur(10px);
+  backdrop-filter: blur(10px);
+}
+
+.vt-scroll {
+  overflow-y: auto;
+  scrollbar-width: thin;
+  scrollbar-color: rgba(233, 238, 244, 0.18) transparent;
+}
+
+.vt button,
+.vt a {
+  outline: none;
+}
+.vt button:focus-visible,
+.vt a:focus-visible {
+  outline: 1px solid var(--vt-ink);
+  outline-offset: 2px;
+}
+
+.vt-row:hover {
+  background: rgba(233, 238, 244, 0.05);
+}
+
+/* A row that arrived while the page was open marks itself once, then settles. */
+@keyframes vt-arrive {
+  from {
+    background: color-mix(in srgb, var(--vt-kind) 34%, transparent);
+  }
+  to {
+    background: transparent;
+  }
+}
+.vt-fresh {
+  animation: vt-arrive 2.4s ease-out 1;
+}
+
+@keyframes vt-breathe {
+  50% {
+    opacity: 0.35;
+  }
+}
+.vt-breathe {
+  animation: vt-breathe 2.4s ease-in-out infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .vt-fresh,
+  .vt-breathe {
+    animation: none;
+  }
+}
