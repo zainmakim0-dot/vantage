@@ -1,9 +1,10 @@
 # Vantage
 
 Vantage is one 3D globe showing real things around the Earth right now: every active satellite
-at its true height, aircraft in flight over the world's 30 busiest airspaces, and the past day's earthquakes. It watches that data
-itself and lists unusual events as they happen: aircraft emergencies, rapid descents, satellites
-passing close to each other, and significant earthquakes.
+at its true height, aircraft in flight over 30 of the world's busy airspaces, and the past
+day's earthquakes. It watches that data itself and lists unusual events as they happen:
+aircraft emergencies, rapid descents, satellites passing close to each other, and significant
+earthquakes.
 
 **Live: https://vantage-sage-mu.vercel.app** (no sign-in; open it and drag the globe)
 
@@ -126,7 +127,7 @@ OpenSky's single worldwide call. OpenSky refuses requests from cloud servers: it
 answer Supabase's Edge Functions, and it did not answer a route built for it in the Next.js
 app on Vercel either (`app/api/ingest-aircraft`, still in the repository, not the active
 source). So the Edge Function sweeps adsb.fi's open data instead: 30 circles of 250 nautical
-miles (463 km) over the busiest airspaces on every continent except Africa and Antarctica,
+miles (463 km) over busy airspaces on every continent except Africa and Antarctica,
 merged into one snapshot about every 90 seconds. That was about 5,600 aircraft when measured
 on 2026-12-10; the number follows the time of day. Aircraft outside the circles, over oceans
 and remote regions, are not shown.
@@ -134,9 +135,9 @@ and remote regions, are not shown.
 A sweep takes about half a minute, so each aircraft is moved along its heading at its
 reported speed from the moment it was last seen to one common moment for the snapshot (an
 estimate of a few kilometres at most). If fewer than half the regions answer, the sweep counts
-as failed and the layer says so. The source is one setting (`AIRCRAFT_SOURCE`); the status
-under the globe names the source of the last good update, and the layer is labelled "military
-aircraft" if the fallback is ever switched on.
+as failed and the layer says so. The source is one setting (`AIRCRAFT_SOURCE`); the line
+under the aircraft count names the source of the last good update, and the layer is labelled
+"military aircraft" if the fallback is ever switched on.
 
 ## Accuracy check
 
@@ -152,7 +153,7 @@ a few seconds later shows a different place, because the station moves 7.7 km ev
 
 Satellite positions are a model's output, not a measurement. With fresh orbital elements the
 model is typically within a few kilometres; the error grows as the elements age, and the
-status strip shows their age.
+line under the satellite count shows their age.
 
 ## Run it locally
 
@@ -232,7 +233,7 @@ Built in a 90-minute hackathon window. What it does not do, or does only roughly
 - **The satellite catalogue is refreshed by hand.** CelesTrak answers 403 to Supabase's
   servers, so `ingest-satellites` is not scheduled and someone has to run
   `npm run seed:satellites -- --fetch` from a laptop. Orbital elements stay usable for several
-  days; the status strip marks the layer stale after 12 hours so the age is never hidden.
+  days; the layer is marked stale after 12 hours so the age is never hidden.
 - **Close passes are estimates, not collision warnings.** The distance inherits the error of
   both satellites' modelled positions. They are also not stored: someone who opens the page
   later does not see passes from before they arrived.

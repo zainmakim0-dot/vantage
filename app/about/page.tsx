@@ -187,7 +187,7 @@ export default function About() {
           <p>
             <span className={strong}>Estimated.</span> Satellite positions come from a model, not a
             measurement. With fresh orbital elements the model is typically within a few kilometres,
-            and the error grows as the elements age. The status strip shows how old they are.
+            and the error grows as the elements age. The line under the satellite count shows how old they are.
             Checked once against an independent source: for the same second, the app&rsquo;s
             position for the International Space Station was 0.21 km from the one reported by
             wheretheiss.at (10 December 2026).
