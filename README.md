@@ -100,7 +100,7 @@ The schema is in [`supabase/migrations/`](supabase/migrations), the functions in
 | Event | Rule | Where it is checked | Listed |
 | --- | --- | --- | --- |
 | Aircraft emergency | Transponder code 7500 (unlawful interference), 7600 (radio failure) or 7700 (general emergency) | Database, on every aircraft snapshot | Once per aircraft per day (UTC) |
-| Rapid descent | Higher than 3,000 m and sinking faster than 30 m/s | Database, on every aircraft snapshot | Once per aircraft per hour |
+| Rapid descent | Higher than 3,000 m and sinking between 40 and 100 m/s in two snapshots in a row (no more than 4 minutes apart), with at least 1,500 m of height actually lost between them | Database, on every aircraft snapshot | Once per aircraft per 6 hours |
 | Significant earthquake | Magnitude 4.5 or more | Database, on every earthquake update | Once per earthquake |
 | Satellite close pass | Two satellites within 10 km of each other right now. Pairs from the same launch are ignored, and so are pairs moving at under 0.1 km/s relative to each other (docked, in formation, or sharing a slot) | Each browser, every 2 seconds, using a 10 km grid so it never compares every pair | Once per pair per hour; at most one new pass, the closest, every 20 seconds |
 
@@ -237,9 +237,11 @@ Built in a 90-minute hackathon window. What it does not do, or does only roughly
 - **Close passes are estimates, not collision warnings.** The distance inherits the error of
   both satellites' modelled positions. They are also not stored: someone who opens the page
   later does not see passes from before they arrived.
-- **Events are as reported.** A transponder code set by mistake is listed like a real one, and
-  one bad climb-rate reading can list a rapid descent. Nothing waits for a second snapshot to
-  confirm.
+- **Events are as reported.** A transponder code set by mistake is listed like a real one, on
+  the first snapshot that shows it. Rapid descents are stricter: the first rule (one snapshot
+  sinking faster than 30 m/s) listed bad readings, such as an airliner "sinking 164 m/s", so it
+  was replaced by the two-snapshot rule above and the events it had raised were deleted. The
+  price is that shorter or slower descents are not listed.
 - **Designed for a laptop.** On a phone the panels collapse and everything works, but the
   layout is not tuned for it.
 - **The automated check covers the data pipeline, not the interface.** The globe and panels

@@ -42,9 +42,9 @@ const RULES: { event: string; rule: string; where: string; repeats: string }[] =
   },
   {
     event: 'Rapid descent',
-    rule: 'Higher than 3,000 m and sinking faster than 30 m/s.',
+    rule: 'Higher than 3,000 m and sinking between 40 and 100 m/s in two updates in a row, with at least 1,500 m of height actually lost between them. One reading alone is not enough: single bad readings are common.',
     where: 'Database, on every aircraft update',
-    repeats: 'Once per aircraft per hour',
+    repeats: 'Once per aircraft per 6 hours',
   },
   {
     event: 'Significant earthquake',
