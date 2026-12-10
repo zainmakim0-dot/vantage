@@ -216,9 +216,9 @@ export default function About() {
           <ul className="space-y-4">
             <li>
               <a className={link} href="https://adsb.fi" target="_blank" rel="noopener noreferrer">
-                adsb.fi
+                adsb.fi open data
               </a>
-              : open aircraft data gathered by a volunteer network of receivers. The aircraft
+              : aircraft positions gathered by a volunteer network of receivers. The aircraft
               source in use.
             </li>
             <li>

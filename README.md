@@ -27,7 +27,7 @@ shows how old its data is, and when a feed stops, the layer says so instead of f
 ## How it works
 
 ```mermaid
-flowchart LR
+flowchart TB
   subgraph feeds["Public feeds"]
     AC["adsb.fi open data<br/>aircraft, 30 busy regions"]
     US["USGS<br/>past-day earthquakes"]
@@ -202,8 +202,8 @@ new aircraft snapshot arrives and `feed_status` follows it, that a fake emergenc
 rapid descent each produce exactly one event even when sent twice, that `aircraft_trail`
 returns rows oldest first, that earthquakes ingest without duplicate events, that the
 satellite catalogue is stored, and that a visitor can read every table and write to none.
-It passed 8 of 8 against the live project on 2026-12-10 at about 22:46 UTC (run with
-`-- --no-wait`). That run was on the military fallback, before the switch to adsb.fi.
+It passed 8 of 8 against the live project on 2026-12-10 at 23:03 UTC, on the adsb.fi source,
+with 5,646 aircraft in the snapshot it waited for.
 
 ### Where things are
 
