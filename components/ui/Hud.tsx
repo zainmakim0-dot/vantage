@@ -235,42 +235,64 @@ function LayerLine({
   )
   const state = layerStatus(status, now, dataAt)
 
+  const verb = on ? 'Hide' : 'Show'
+
+  // The line is a plain list item; the one real control in it is the Hide / Show button, whose
+  // hit area is stretched over the whole line in CSS, so a click anywhere toggles exactly once.
   return (
-    <li>
-      <button
-        type="button"
-        role="switch"
-        aria-checked={on}
-        aria-label={`${name}: ${count === null ? 'loading' : number.format(count)}. ${on ? 'Shown' : 'Hidden'}`}
-        title={`${on ? 'Hide' : 'Show'} ${name}${state.more ? `. The feed reports: ${state.more}` : ''}`}
-        onClick={() => toggleLayer(layer)}
-        className="vt-layer"
-        data-stale={state.stale}
-        data-failed={state.failed}
-        style={{ ['--vt-layer' as string]: LAYER_COLORS[layer] }}
-      >
-        <LayerMark layer={layer} on={on} />
-        <span className={`vt-layer-count vt-narrow ${shown === null ? 'vt-breathe' : ''}`}>
-          {shown === null ? '–' : number.format(shown)}
+    <li
+      className="vt-layer"
+      data-on={on}
+      data-stale={state.stale}
+      data-failed={state.failed}
+      style={{ ['--vt-layer' as string]: LAYER_COLORS[layer] }}
+    >
+      <LayerMark layer={layer} on={on} />
+      <span className={`vt-layer-count vt-narrow ${shown === null ? 'vt-breathe' : ''}`}>
+        {shown === null ? '–' : number.format(shown)}
+      </span>
+      <span className="vt-layer-text">
+        <span className="vt-layer-name">
+          <span className="vt-roomy">{name}</span>
+          <span className="vt-tight">{shortName}</span>
         </span>
-        <span className="vt-layer-text">
-          <span className="vt-layer-name">
-            <span className="vt-roomy">{name}</span>
-            <span className="vt-tight">{shortName}</span>
+        <span className="vt-layer-age vt-semi">
+          <span className="vt-roomy">
+            {state.text}
+            {coverage && !state.stale && !state.failed && <span className="vt-layer-cover">{coverage}</span>}
           </span>
-          <span className="vt-layer-age vt-semi">
-            <span className="vt-roomy">
-              {on ? state.text : 'Hidden. Click to show.'}
-              {on && coverage && !state.stale && !state.failed && <span className="vt-layer-cover">{coverage}</span>}
-            </span>
-            <span className="vt-tight">{on ? state.short : 'hidden'}</span>
-          </span>
+          <span className="vt-tight">{state.short}</span>
         </span>
-        <span className="vt-gauge" aria-hidden>
-          <span style={{ width: `${state.fill * 100}%` }} />
+        <span className="vt-layer-ctl vt-semi">
+          <button
+            type="button"
+            aria-pressed={on}
+            aria-label={`${verb} ${name}`}
+            title={`${verb} ${name} on the globe${state.more ? `. The feed reports: ${state.more}` : ''}`}
+            onClick={() => toggleLayer(layer)}
+            className="vt-layer-toggle"
+          >
+            <EyeIcon off={!on} />
+            {verb}
+          </button>
+          {!on && <span className="vt-layer-hidden">Hidden</span>}
         </span>
-      </button>
+      </span>
+      <span className="vt-gauge" aria-hidden>
+        <span style={{ width: `${state.fill * 100}%` }} />
+      </span>
     </li>
+  )
+}
+
+/** An eye for "shown on the globe", struck through for "hidden". Drawn here, nothing loaded. */
+function EyeIcon({ off }: { off: boolean }) {
+  return (
+    <svg width={15} height={15} viewBox="0 0 16 16" aria-hidden fill="none" stroke="currentColor" strokeWidth="1.3">
+      <path d="M1.4 8S3.9 3.7 8 3.7 14.6 8 14.6 8 12.1 12.3 8 12.3 1.4 8 1.4 8Z" strokeLinejoin="round" />
+      <circle cx="8" cy="8" r="1.9" fill={off ? 'none' : 'currentColor'} stroke={off ? 'currentColor' : 'none'} />
+      {off && <path d="M2.6 13.4 13.4 2.6" strokeWidth="1.5" strokeLinecap="round" />}
+    </svg>
   )
 }
 
