@@ -192,7 +192,7 @@ function AboveList({ title, items, onPick }: { title: string; items: AboveItem[]
       {items.length === 0 ? (
         <p className="mt-1 text-[13px] text-[var(--vt-ink-3)]">None right now.</p>
       ) : (
-        <ul className="vt-scroll mt-1 max-h-[7.5rem]">
+        <ul className="vt-scroll mt-1 max-h-[9.5rem]">
           {items.map((item) => (
             <li key={item.id}>
               <button
@@ -633,7 +633,7 @@ export default function Hud() {
 
       <div className="flex min-h-0 flex-1 flex-col gap-3 px-4 py-3 md:grid md:grid-cols-[minmax(0,300px)_1fr_minmax(0,340px)] md:grid-rows-[minmax(0,1fr)_auto] md:px-6 md:pt-0 md:pb-4">
         <LayersPanel
-          className={`max-h-[42vh] md:col-start-1 md:row-start-1 md:block md:max-h-full md:self-start ${
+          className={`max-h-[42vh] md:col-start-1 md:row-span-2 md:row-start-1 md:block md:max-h-full md:self-start ${
             phonePanel === 'layers' ? 'block' : 'hidden'
           }`}
         />
@@ -643,7 +643,8 @@ export default function Hud() {
             phonePanel === 'events' ? 'flex' : 'hidden'
           }`}
         />
-        <DetailCard className="mt-auto max-h-[40vh] md:col-start-1 md:row-start-2 md:mt-0 md:max-h-[46vh]" />
+        {/* Beside the layers panel, not under it, so "above me" lists and a card fit together. */}
+        <DetailCard className="mt-auto max-h-[40vh] md:col-start-2 md:row-start-2 md:mt-0 md:max-h-[60vh] md:w-[320px] md:justify-self-start" />
       </div>
 
       <StatusStrip now={now} />
