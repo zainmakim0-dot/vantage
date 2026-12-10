@@ -13,7 +13,7 @@ export const metadata: Metadata = {
 const FLOW: { title: string; body: string }[] = [
   {
     title: 'Public feeds',
-    body: 'An aircraft feed, the CelesTrak satellite catalogue and the USGS earthquake feed.',
+    body: 'adsb.fi for aircraft, the CelesTrak satellite catalogue and the USGS earthquake feed.',
   },
   {
     title: 'Scheduled server functions',
@@ -134,14 +134,15 @@ export default function About() {
             <span className={strong} style={{ color: LAYER_COLORS.aircraft }}>
               Aircraft.
             </span>{' '}
-            A server function collects one worldwide snapshot of airborne aircraft at a time: id,
-            callsign, position, height, speed, heading, climb rate and transponder code. The app
-            is built for the OpenSky Network feed of all aircraft, about every 90 seconds. OpenSky
-            does not answer requests from Supabase&rsquo;s servers, so that one fetch can run in
-            the web app&rsquo;s own server instead, started by the same database schedule. The
-            fallback is adsb.lol&rsquo;s list of military aircraft, a few hundred at a time, every
-            three minutes. The status strip under the globe always names the source in use, and the
-            layer is labelled &ldquo;military aircraft&rdquo; when that is what it shows.
+            A server function collects a snapshot of airborne aircraft about every 90 seconds: id,
+            callsign, position, height, speed, heading, climb rate and transponder code. The data
+            is adsb.fi&rsquo;s open feed, which has no worldwide call, so the function asks for a
+            circle of 463 km around each of 30 busy airspaces and merges the answers. That is
+            several thousand aircraft, not all of them: oceans, Africa and remote regions are
+            empty on the globe because they are not collected. The app was designed for the
+            OpenSky Network&rsquo;s worldwide feed, but OpenSky refuses requests from cloud
+            servers, both Supabase&rsquo;s and Vercel&rsquo;s. The status beside the globe always
+            names the source in use.
           </p>
           <p>
             <span className={strong} style={{ color: LAYER_COLORS.quakes }}>
@@ -178,8 +179,8 @@ export default function About() {
 
         <Section title="What is measured and what is estimated">
           <p>
-            <span className={strong}>Measured, shown as reported.</span> An aircraft&rsquo;s position,
-            height, speed and transponder code at the moment of each snapshot. An earthquake&rsquo;s
+            <span className={strong}>Measured, shown as reported.</span> An aircraft&rsquo;s
+            height, speed, heading and transponder code, as it last reported them. An earthquake&rsquo;s
             magnitude, place, depth and time. USGS revises earthquakes after first publishing them;
             the app follows the revisions.
           </p>
@@ -192,7 +193,9 @@ export default function About() {
             wheretheiss.at (10 December 2026).
           </p>
           <p>
-            <span className={strong}>Estimated.</span> Between snapshots each aircraft is moved
+            <span className={strong}>Estimated.</span> Collecting the 30 regions takes about half a
+            minute, so each aircraft is first moved to one common moment for the snapshot. Between
+            snapshots each aircraft is moved
             along its last reported heading at its last reported speed and climb rate. A turn made
             since the last snapshot is not visible until the next one. After five minutes without
             a new snapshot the marks are held still and the layer is marked stale.
@@ -212,17 +215,21 @@ export default function About() {
         <Section title="Data sources and credits">
           <ul className="space-y-4">
             <li>
-              <a className={link} href="https://opensky-network.org" target="_blank" rel="noopener noreferrer">
-                The OpenSky Network
+              <a className={link} href="https://adsb.fi" target="_blank" rel="noopener noreferrer">
+                adsb.fi
               </a>
-              : live aircraft positions gathered by a volunteer network of receivers.
+              : open aircraft data gathered by a volunteer network of receivers. The aircraft
+              source in use.
             </li>
             <li>
               <a className={link} href="https://www.adsb.lol" target="_blank" rel="noopener noreferrer">
                 adsb.lol
+              </a>{' '}
+              and{' '}
+              <a className={link} href="https://opensky-network.org" target="_blank" rel="noopener noreferrer">
+                The OpenSky Network
               </a>
-              : open aircraft data, published under the Open Database License. Used for the
-              military-aircraft list when OpenSky is out of reach.
+              : the code can also read these, but neither is in use.
             </li>
             <li>
               <a className={link} href="https://celestrak.org" target="_blank" rel="noopener noreferrer">
