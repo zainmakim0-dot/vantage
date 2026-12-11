@@ -15,9 +15,12 @@ import { variedFeed } from './feed-filter'
 import RightNow from './RightNow'
 import './hud.css'
 
-/** Older than this, a layer is called stale. */
+/**
+ * Older than this, a layer is called stale. Satellite positions are worked out in the browser
+ * every second from orbit data that stays good for days, so only its age in days is a problem.
+ */
 const STALE_AFTER_MS: Record<LayerId, number> = {
-  satellites: 12 * 3600_000,
+  satellites: 3 * 24 * 3600_000,
   aircraft: 5 * 60_000,
   quakes: 5 * 60_000,
 }
@@ -194,14 +197,16 @@ function layerStatus(status: FeedStatus, now: number | null, dataAt: string | nu
   const failed = !status.ok && !stale
   const held = HELD[status.layer]
   const cause = status.ok ? 'No fresh update' : 'Feed not answering'
+  // Orbit data ages over days, so past the first hours its age is given in whole hours.
+  const orbitAge = age >= 90 * 60_000 && age < 48 * 3600_000 ? `${Math.floor(age / 3600_000)} h` : span(age)
   let text =
     status.layer === 'satellites'
-      ? `computed now, orbits fetched ${span(age)} ago`
+      ? `positions computed live, orbit data from ${orbitAge} ago`
       : status.layer === 'aircraft'
         ? `positions ${span(age)} old`
         : `list ${span(age)} old`
   // The same fact in the few words a phone has room for.
-  let short = status.layer === 'satellites' ? `orbits ${span(age)} old` : `${span(age)} old`
+  let short = status.layer === 'satellites' ? `live, orbits ${orbitAge} old` : `${span(age)} old`
   if (stale) {
     short = `stale, ${span(age)} old`
     text = `${cause}. ${held.thing} from ${span(age)} ago, ${held.whenStale}.`

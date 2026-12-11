@@ -241,7 +241,8 @@ Built in a 90-minute hackathon window. What it does not do, or does only roughly
 - **The satellite catalogue is refreshed by hand.** CelesTrak answers 403 to Supabase's
   servers, so `ingest-satellites` is not scheduled and someone has to run
   `npm run seed:satellites -- --fetch` from a laptop. Orbital elements stay usable for several
-  days; the layer is marked stale after 12 hours so the age is never hidden.
+  days, and positions are computed live from them, so the legend gives their age as plain
+  information and only marks the layer stale after 3 days.
 - **Close passes are estimates, not collision warnings.** The distance inherits the error of
   both satellites' modelled positions. They are also not stored: someone who opens the page
   later does not see passes from before they arrived.
