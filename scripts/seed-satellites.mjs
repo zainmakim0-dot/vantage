@@ -1,6 +1,6 @@
 // Loads supabase/seed/satellites.json into satellite_catalog (and sets feed_status for satellites).
-// This is also the by-hand refresh: CelesTrak refuses Supabase's servers, so to update the
-// catalogue, download it on a laptop and run this.
+// The catalogue normally refreshes itself once a day (Vercel Cron calls app/api/ingest-satellites).
+// This is the first load and the by-hand refresh: download it on a laptop and run this.
 //   npm run seed:satellites                    load the committed file
 //   npm run seed:satellites -- --fetch         download from CelesTrak first (AT MOST ONCE PER 2 HOURS:
 //                                              a repeat returns 403 and repeated errors get you blocked)

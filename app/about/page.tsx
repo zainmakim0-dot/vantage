@@ -127,8 +127,8 @@ export default function About() {
             through the satellite.js library) in a background worker to turn those into a position
             for each satellite once a second, and draws each one at its true height. That is why
             you can see the dense shell of low orbits and the distant ring of geostationary
-            satellites. The catalogue is loaded into the database from a laptop, because CelesTrak
-            refuses requests from Supabase&rsquo;s servers.
+            satellites. The catalogue is downloaded again once a day by the server that hosts this
+            page, because CelesTrak refuses requests from Supabase&rsquo;s servers.
           </p>
           <p>
             <span className={strong} style={{ color: LAYER_COLORS.aircraft }}>
